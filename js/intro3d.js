@@ -22,6 +22,7 @@ const T = {
   fw: 21.6, big: [23.6, 24.25], shake: [24.8, 25.8], open: 26.0, title: 26.1, name: 27.1, end: [31.0, 32.0],
 };
 const DURATION = 32;
+const TREE_S = 1.3;
 
 function rng(seed) {
   return () => {
@@ -400,6 +401,33 @@ export class Christmas3D {
     this._loop = this._loop.bind(this);
     // 最初の1フレームでシェーダーを準備しておく
     this.renderer.compile(this.scene, this.camera);
+    this.prewarm();
+  }
+
+  // 封筒の画面のあいだに、一度ぜんぶ描いて準備しておく（爆発の瞬間のカクつき防止）
+  prewarm() {
+    try {
+      const c = this.camera;
+      const shown = [this.team.group, this.bigGift, this.beams, this.ring, ...this.lanterns.map((l) => l.g)];
+      shown.forEach((o) => { o.visible = true; });
+      this.conf.count = 4;
+      c.position.set(0, 4.6, 17); c.lookAt(0, 4.8, 0); c.updateMatrixWorld();
+      this.composer.render(0.016);
+      c.position.set(0, 6, 22); c.lookAt(0, 28, -60); c.updateMatrixWorld();
+      this.composer.render(0.016);
+      shown.forEach((o) => { o.visible = false; });
+      this.conf.count = 0;
+    } catch (e) { console.warn(e); }
+  }
+
+  flashSparks(n) {
+    const P = this.parts, F = this.focus;
+    for (let i = 0; i < n; i++) {
+      const u = Math.random() * 2 - 1, th = Math.random() * TAU, r = Math.sqrt(1 - u * u);
+      const s = 3 + Math.pow(Math.random(), 0.6) * 16;
+      const c = [COLORS.gold, COLORS.white, COLORS.gold, COLORS.orange, COLORS.pink][i % 5];
+      P.spawn(F.x, F.y, F.z, r * Math.cos(th) * s, u * s, r * Math.sin(th) * s, 1.2 + Math.random() * 1.3, c, 0.18 + Math.random() * 0.14, 1.4, 1.6, HOT | CRACKLE | (i % 8 === 0 ? TRAIL : 0));
+    }
   }
 
   setupComposer() {
@@ -427,6 +455,7 @@ export class Christmas3D {
     this.parts.mat.uniforms.uScale.value = scale;
     this.snowMat.uniforms.uScale.value = scale;
     this.starMat.uniforms.uScale.value = scale;
+    this.lightUni.uScale.value = scale;
     this.W = W; this.H = H;
   }
 
@@ -445,7 +474,7 @@ export class Christmas3D {
     ml.position.copy(this.moonDir).multiplyScalar(50).add(new V3(-20, 0, 40));
     S.add(ml);
     this.treeLight = new THREE.PointLight(0xffb060, 0, 20, 1.6);
-    this.treeLight.position.set(0, 3.5, 2.5);
+    this.treeLight.position.set(0, 3.2, 7);
     S.add(this.treeLight);
     this.fwLight = new THREE.PointLight(0xffffff, 0, 90, 1.1);
     S.add(this.fwLight);
@@ -615,7 +644,7 @@ export class Christmas3D {
 
     // 雪だるま
     this.snowman = this.buildSnowman();
-    this.snowman.position.set(3.5, 0, 3.4);
+    this.snowman.position.set(4.7, 0, 4.0);
     this.snowman.rotation.y = -0.45;
     this.village.add(this.snowman);
 
@@ -626,7 +655,7 @@ export class Christmas3D {
       const w = 0.45 + R() * 0.35, h = 0.35 + R() * 0.35;
       const m = makeGift(w, h, w * (0.8 + R() * 0.4), gc[i % 6][0], gc[i % 6][1], env);
       const a = -1.6 + (i / 11) * 3.2 + (R() - 0.5) * 0.2;
-      const r = 2.7 + R() * 1.1;
+      const r = 3.7 + R() * 1.2;
       const gift = { m, tx: Math.sin(a) * r, tz: Math.cos(a) * r, ry: R() * TAU, ts: i < 4 ? null : T.gift + (i - 4) * 0.36, spin: (R() - 0.5) * 8, launch: null };
       m.visible = false;
       this.village.add(m);
@@ -760,29 +789,118 @@ export class Christmas3D {
     const topY = 0.75 + (tiers - 1) * 0.86 + 1.5;
     this.treeTop = topY;
     const radAt = (y) => lerp(2.62, 0.12, clamp((y - 0.8) / (topY - 0.8)));
-    // 電飾
-    const NL = 120;
-    this.treeLights = [];
-    const lg = new THREE.SphereGeometry(0.06, 8, 6);
-    this.lightMesh = new THREE.InstancedMesh(lg, new THREE.MeshBasicMaterial({ toneMapped: false }), NL);
-    const lc = [[2.6, 0.5, 0.4], [2.6, 1.8, 0.6], [0.5, 2.4, 0.8], [0.6, 1.2, 2.8], [2.4, 0.7, 2.0], [2.6, 2.2, 1.6]];
-    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
-    for (let i = 0; i < NL; i++) {
-      const u = 0.04 + (i / (NL - 1)) * 0.9;
-      const y = 0.9 + u * (topY - 1.2);
-      const a = u * TAU * 6.5;
-      const r = radAt(y) * 0.98 + 0.06;
-      const pos = new V3(Math.sin(a) * r, y - Math.sin(a * 2) * 0.05, Math.cos(a) * r);
-      m4.compose(pos, q4, new V3(1, 1, 1));
-      this.lightMesh.setMatrixAt(i, m4);
-      this.lightMesh.setColorAt(i, new THREE.Color(0, 0, 0));
-      this.treeLights.push({ pos, c: lc[i % lc.length], u, ph: R() * TAU });
+    // 電飾（USJみたいな光のショー。色の計算はスマホのGPUに任せる）
+    const lp = [], lu = [], la = [], lr = [], lk = [];
+    const addL = (x, y, z, kind) => {
+      lp.push(x, y, z); lu.push(clamp((y - 0.8) / (topY - 0.8))); la.push(Math.atan2(x, z)); lr.push(R()); lk.push(kind);
+    };
+    const nSurf = Math.round(1300 * (this.q < 1 ? 0.6 : 1));
+    for (let i = 0; i < nSurf; i++) {
+      const f = 1 - Math.sqrt(R());
+      const y = 0.9 + f * (topY - 1.1);
+      const a = R() * TAU;
+      const r = radAt(y) * 0.97 + 0.07;
+      addL(Math.sin(a) * r, y - 0.05, Math.cos(a) * r, 0);
     }
-    tree.add(this.lightMesh);
+    const strands = 30, per = 26;
+    for (let s2 = 0; s2 < strands; s2++) {
+      const a0 = (s2 / strands) * TAU;
+      for (let k = 1; k <= per; k++) {
+        const f = k / per;
+        const y = topY + 0.1 - f * (topY - 0.7);
+        const a = a0 + f * 0.35;
+        const r = radAt(y) + 0.16 + Math.sin(f * Math.PI) * 0.12;
+        addL(Math.sin(a) * r, y, Math.cos(a) * r, 1);
+      }
+    }
+    for (let i = 0; i < 260; i++) {
+      const f = 1 - Math.sqrt(R());
+      const y = 0.9 + f * (topY - 1.1);
+      const a = R() * TAU;
+      const r = radAt(y) * 0.95 + 0.09;
+      addL(Math.sin(a) * r, y, Math.cos(a) * r, 2);
+    }
+    const lgeo = new THREE.BufferGeometry();
+    lgeo.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+    lgeo.setAttribute('u', new THREE.Float32BufferAttribute(lu, 1));
+    lgeo.setAttribute('ang', new THREE.Float32BufferAttribute(la, 1));
+    lgeo.setAttribute('rnd', new THREE.Float32BufferAttribute(lr, 1));
+    lgeo.setAttribute('kind', new THREE.Float32BufferAttribute(lk, 1));
+    this.lightUni = {
+      uTime: { value: 0 }, uOn: { value: -1 }, uScale: { value: 400 }, uW: { value: new THREE.Vector4(1, 0, 0, 0) },
+      uGold: { value: 0 }, uFlash: { value: 0 }, uWarm: { value: 0 },
+    };
+    this.lightMat = new THREE.ShaderMaterial({
+      uniforms: this.lightUni,
+      vertexShader: `
+        attribute float u; attribute float ang; attribute float rnd; attribute float kind;
+        uniform float uTime; uniform float uOn; uniform float uScale; uniform vec4 uW; uniform float uGold; uniform float uFlash; uniform float uWarm;
+        varying vec3 vC;
+        vec3 hsv(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+        void main() {
+          float on = step(u, uOn);
+          float boost = 1.0 + 2.5 * exp(-18.0 * max(0.0, uOn - u));
+          float tw = 0.55 + 0.45 * sin(uTime * (2.0 + rnd * 4.0) + rnd * 40.0);
+          vec3 multi = mix(hsv(floor(rnd * 6.0) / 6.0), vec3(1.0, 0.8, 0.5), uWarm) * tw;
+          vec3 rainbow = hsv(fract(u * 1.3 - uTime * 0.35 + ang / 6.2831)) * (0.75 + 0.25 * tw);
+          float w = fract(u * 1.6 - uTime * 0.7);
+          float wave = smoothstep(0.0, 0.08, w) * (1.0 - smoothstep(0.08, 0.3, w));
+          vec3 waveC = mix(vec3(0.25, 0.55, 1.0), vec3(1.0, 0.35, 0.85), u) * (0.12 + wave * 1.8);
+          float ch = mod(floor((ang + 3.1416) / 6.2831 * 16.0 + u * 10.0 + uTime * 4.0), 2.0);
+          vec3 rg = (ch < 1.0 ? vec3(1.0, 0.12, 0.15) : vec3(0.15, 1.0, 0.3)) * (0.8 + 0.2 * tw);
+          float sp = step(0.9, fract(rnd * 17.0 + uTime * 1.3));
+          vec3 gold = vec3(1.0, 0.78, 0.35) * (0.55 + 1.6 * sp);
+          vec3 c = multi * uW.x + rainbow * uW.y + waveC * uW.z + rg * uW.w + gold * uGold;
+          if (kind > 1.5) {
+            float g = step(0.985, fract(sin(rnd * 91.0 + floor(uTime * 8.0 + rnd * 20.0)) * 4375.5));
+            c = vec3(2.5) * g;
+          }
+          vC = (c * 2.1 * boost + uFlash * vec3(2.2, 1.8, 1.0)) * on;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          float size = kind > 1.5 ? 0.12 : kind > 0.5 ? 0.085 : 0.1;
+          gl_PointSize = size * (0.8 + 0.4 * rnd) * uScale / max(0.2, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        varying vec3 vC;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          float a = 1.0 - smoothstep(0.0, 0.5, d);
+          float core = 1.0 - smoothstep(0.0, 0.16, d);
+          gl_FragColor = vec4(vC * (a * a * 0.7 + core * 1.3), 1.0);
+        }`,
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+    });
+    this.treeLightPts = new THREE.Points(lgeo, this.lightMat);
+    this.treeLightPts.frustumCulled = false;
+    tree.add(this.treeLightPts);
+    // 下からのカラーライト
+    this.upMats = [];
+    const ug = new THREE.ConeGeometry(1.6, 12, 24, 1, true);
+    ug.rotateX(Math.PI);
+    ug.translate(0, 6, 0);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * TAU + 0.4;
+      const m = new THREE.ShaderMaterial({
+        uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 0 } },
+        vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = position.y/12.0; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
+        fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN,vV)),1.6); float a = pow(1.0-vH,1.6)*e*uAlpha; gl_FragColor = vec4(uColor*a, 1.0); }',
+        blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+      });
+      const c = new THREE.Mesh(ug, m);
+      c.position.set(Math.sin(a) * 4.6, 0.1, Math.cos(a) * 4.6);
+      c.rotation.set(Math.cos(a) * -0.45, 0, Math.sin(a) * 0.45);
+      this.upMats.push(m);
+      this.village.add(c);
+    }
+    this.groundGlow = mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ map: this.tex.glow, color: 0x000000, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }), 0, 0.06, 0);
+    this.groundGlow.rotation.x = -Math.PI / 2;
+    this.village.add(this.groundGlow);
     // オーナメント
-    const NO = 40;
-    const orn = new THREE.InstancedMesh(new THREE.SphereGeometry(0.15, 16, 12), std(0xffffff, 0.18, 0.75, { envMap: this.env, envMapIntensity: 1.4 }), NO);
-    const oc = [0xe0233c, 0xffc94a, 0x3a7bd5, 0xe8e8f0, 0xb03ad6];
+    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion();
+    const NO = 70;
+    const orn = new THREE.InstancedMesh(new THREE.SphereGeometry(0.17, 16, 12), std(0xffffff, 0.18, 0.75, { envMap: this.env, envMapIntensity: 1.4 }), NO);
+    const oc = [0xe0233c, 0xffc94a, 0xffc94a, 0x3a7bd5, 0xe8e8f0, 0xb03ad6, 0xffc94a];
     for (let i = 0; i < NO; i++) {
       const y = 1.1 + R() * (topY - 2.2);
       const a = R() * TAU;
@@ -812,10 +930,26 @@ export class Christmas3D {
     const sgeo = new THREE.ExtrudeGeometry(st, { depth: 0.12, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 2 });
     sgeo.translate(0, 0, -0.06);
     this.starMatT = std(0xffd24a, 0.25, 0.8, { envMap: this.env, emissive: 0xffb020, emissiveIntensity: 0 });
-    this.star = mesh(sgeo, this.starMatT, 0, topY + 0.3, 0);
+    this.star = mesh(sgeo, this.starMatT, 0, topY + 0.45, 0);
+    this.star.scale.setScalar(1.6);
     tree.add(this.star);
+    const rays = canvasTex(256, 256, (g2) => {
+      g2.translate(128, 128);
+      for (let i = 0; i < 16; i++) {
+        g2.rotate(TAU / 16);
+        const len = i % 2 ? 80 : 126;
+        const gr = g2.createLinearGradient(0, 0, len, 0);
+        gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(1, 'rgba(255,240,200,0)');
+        g2.fillStyle = gr;
+        g2.beginPath(); g2.moveTo(0, -4); g2.lineTo(len, 0); g2.lineTo(0, 4); g2.closePath(); g2.fill();
+      }
+    }, false);
+    this.starRays = new THREE.Sprite(new THREE.SpriteMaterial({ map: rays, color: new THREE.Color(0, 0, 0), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    this.starRays.position.set(0, topY + 0.45, 0.15);
+    this.starRays.scale.setScalar(5);
+    tree.add(this.starRays);
     this.starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: new THREE.Color(2.0, 1.5, 0.6), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
-    this.starGlow.position.set(0, topY + 0.3, 0.1);
+    this.starGlow.position.set(0, topY + 0.45, 0.1);
     this.starGlow.scale.setScalar(0.01);
     tree.add(this.starGlow);
     this.spark = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: new THREE.Color(2.4, 2.2, 1.6), blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
@@ -883,7 +1017,7 @@ export class Christmas3D {
       lid.add(loop);
     }
     lid.add(sphere(0.2, gold, 0, 0.48, 0, 16));
-    g.position.set(0, 0, 5.2);
+    g.position.set(0, 0, 5.9);
     g.visible = false;
     this.village.add(g);
     // 光の柱
@@ -906,7 +1040,7 @@ export class Christmas3D {
       this.beamMats.push(m);
       this.beams.add(b);
     }
-    this.beams.position.set(0, H, 5.2);
+    this.beams.position.set(0, H, 5.9);
     this.beams.visible = false;
     this.village.add(this.beams);
     this.bigH = H;
@@ -1084,7 +1218,7 @@ export class Christmas3D {
     const F = this.focus;
     if (t < T.flash) {
       P.attractor.copy(F);
-      const rate = Math.round(lerp(10, 34, seg(t, 0.2, 2.4)) * (this.q < 1 ? 0.6 : 1));
+      const rate = Math.round(lerp(8, 24, seg(t, 0.2, 2.4)) * (this.q < 1 ? 0.6 : 1));
       if (t > 0.15 && t < 2.45) {
         for (let i = 0; i < rate; i++) {
           const u = Math.random() * 2 - 1, th = Math.random() * TAU, r = Math.sqrt(1 - u * u);
@@ -1105,16 +1239,14 @@ export class Christmas3D {
       this.fired.add('flash');
       if (t < T.flash + 1) {
         P.killFlag(ATTRACT);
-        const n = Math.round(900 * (this.q < 1 ? 0.55 : 1));
-        for (let i = 0; i < n; i++) {
-          const u = Math.random() * 2 - 1, th = Math.random() * TAU, r = Math.sqrt(1 - u * u);
-          const s = 3 + Math.pow(Math.random(), 0.6) * 16;
-          const c = [COLORS.gold, COLORS.white, COLORS.gold, COLORS.orange, COLORS.pink][i % 5];
-          P.spawn(F.x, F.y, F.z, r * Math.cos(th) * s, u * s, r * Math.sin(th) * s, 1.2 + Math.random() * 1.4, c, 0.18 + Math.random() * 0.14, 1.4, 1.6, HOT | CRACKLE | (i % 4 === 0 ? TRAIL : 0));
-        }
+        this.flashSparks(Math.round(280 * (this.q < 1 ? 0.6 : 1)));
         this.flash(F, 30, 0.6, [2.5, 2.2, 1.6]);
         this.ringStart(F, 0.9, 16, [2, 1.6, 0.9]);
       }
+    }
+    if (this.fired.has('flash') && !this.fired.has('flash2') && t < T.flash + 1) {
+      this.fired.add('flash2');
+      this.flashSparks(Math.round(260 * (this.q < 1 ? 0.6 : 1)));
     }
     // 画面フラッシュ
     let fl = 0;
@@ -1172,15 +1304,15 @@ export class Christmas3D {
       [T.flash, [0, 6, 22], [0, 28, -60]],
       [5.0, [0, 6.6, 20.5], [0, 29, -60]],
       [10.6, [2.5, 7.2, 19], [2, 28, -60]],
-      [14.6, [0, 4.2, 15.5 * zf], [0, 3.8, 0]],
-      [16.4, [0, 4.6, 13.2 * zf], [0, 4.8, 0]],
-      [17.4, [-1.5, 4.8, 13.8 * zf], [0, 4.6, 0]],
-      [20.0, [4.5, 5.6, 13.8 * zf], [0, 4.6, 0]],
-      [22.6, [6, 5.4, 13 * zf], [0, 4.4, 0]],
-      [24.2, [1.5, 3.8, 14.2 * zf], [0, 2.4, 3.5]],
-      [26.0, [0, 3.6, 13.0 * zf], [0, 2.8, 4]],
-      [28.4, [0, 6, 19 * zf], [0, 7.2, 0]],
-      [32.5, [0, 6.6, 20.5 * zf], [0, 7.8, 0]],
+      [14.6, [0, 4.6, 17 * zf], [0, 4.8, 0]],
+      [16.4, [0, 5.4, 15 * zf], [0, 6.6, 0]],
+      [17.4, [-1.5, 5.4, 16 * zf], [0, 5.8, 0]],
+      [20.0, [4.8, 6, 16 * zf], [0, 5.8, 0]],
+      [22.6, [6.5, 5.8, 15.5 * zf], [0, 5.6, 0]],
+      [24.2, [1.5, 4.2, 16 * zf], [0, 3.2, 3.5]],
+      [26.0, [0, 4, 15 * zf], [0, 3.6, 4]],
+      [28.4, [0, 7, 22 * zf], [0, 8.2, 0]],
+      [32.5, [0, 7.6, 23.5 * zf], [0, 8.8, 0]],
     ];
     let i = 0;
     while (i < keys.length - 2 && t >= keys[i + 1][0]) i++;
@@ -1205,8 +1337,8 @@ export class Christmas3D {
   orbitCurve() {
     if (!this.curve) {
       this.curve = new THREE.CatmullRomCurve3([
-        new V3(-26, 16, -16), new V3(-13, 10, -8), new V3(-6.8, 6.4, 0), new V3(0, 5.6, 6.8), new V3(6.8, 6.4, 0),
-        new V3(0, 7.2, -6.8), new V3(-6.8, 6.6, 0), new V3(-2.5, 6.8, 6.5), new V3(6, 10, 10), new V3(16, 16, 8), new V3(28, 24, 0),
+        new V3(-26, 18, -16), new V3(-14, 11, -8), new V3(-7.8, 7.2, 0), new V3(0, 6.4, 7.8), new V3(7.8, 7.2, 0),
+        new V3(0, 8.2, -7.8), new V3(-7.8, 7.4, 0), new V3(-3, 7.6, 7.4), new V3(6, 11, 11), new V3(16, 17, 8), new V3(28, 25, 0),
       ], false, 'catmullrom', 0.5);
       this.curveLen = this.curve.getLength();
     }
@@ -1308,7 +1440,7 @@ export class Christmas3D {
     this.bulbs.instanceColor.needsUpdate = true;
     // ツリーが伸びる
     const gs = easeOutBack(seg(t, T.grow[0], T.grow[1]));
-    this.tree.scale.setScalar(Math.max(0.001, gs));
+    this.tree.scale.setScalar(Math.max(0.001, gs) * TREE_S);
     this.tree.visible = gs > 0.002;
     if (t > T.grow[0] && t < T.grow[1] + 0.6) {
       const P = this.parts;
@@ -1316,27 +1448,32 @@ export class Christmas3D {
       for (let i = 0; i < n; i++) {
         const u = Math.random();
         const a = u * TAU * 3 + t * 6;
-        const y = u * this.treeTop * Math.max(gs, 0.3);
-        const r = (this.radAt(y / Math.max(gs, 0.3)) + 0.4) * Math.max(gs, 0.3);
+        const k = Math.max(gs, 0.3) * TREE_S;
+        const y = u * this.treeTop * k;
+        const r = (this.radAt(y / k) + 0.4) * k;
         const c = [COLORS.gold, COLORS.white, COLORS.green][i % 3];
         P.spawn(Math.sin(a) * r, y, Math.cos(a) * r, Math.cos(a) * 2, 1.5, -Math.sin(a) * 2, 0.8 + Math.random() * 0.6, c, 0.12, 1.2, -0.5, CRACKLE);
       }
     }
-    // ツリーの電飾
+    // ツリーの電飾（光のショー）
     const sp = T.spark;
-    let anyOn = 0;
-    this.treeLights.forEach((L, i) => {
-      const on = sp[0] + L.u * (sp[1] - sp[0]);
-      let a = 0;
-      if (t > on) {
-        const pop = 1 + 1.5 * (1 - seg(t, on, on + 0.4));
-        a = (0.65 + 0.35 * Math.sin(tt * 3.2 + L.ph)) * pop;
-        anyOn++;
-      }
-      col.setRGB(L.c[0] * a, L.c[1] * a, L.c[2] * a);
-      this.lightMesh.setColorAt(i, col);
-    });
-    this.lightMesh.instanceColor.needsUpdate = true;
+    const L = this.lightUni;
+    L.uTime.value = tt;
+    const onU = t < sp[0] ? -1 : t > sp[1] ? 2 : seg(t, sp[0], sp[1]);
+    L.uOn.value = onU;
+    // 光り方の切り替え（重みを少しずつ入れ替える）
+    const ws = [
+      [T.spark[0], 1, 0, 0, 0, 0], [T.star, 1, 0, 0, 0, 0], [T.star + 0.8, 0, 1, 0, 0, 0], [19.2, 0, 1, 0, 0, 0], [19.9, 0, 0, 1, 0, 0],
+      [21.6, 0, 0, 1, 0, 0], [22.3, 0, 0, 0, 1, 0], [24.0, 0, 0, 0, 1, 0], [24.7, 1, 0, 0, 0, 0], [T.open - 0.1, 1, 0, 0, 0, 0],
+      [T.open + 0.3, 0, 0, 0, 0, 1], [28.4, 0, 0, 0, 0, 1], [29.2, 0, 1, 0, 0, 0.4], [40, 0, 1, 0, 0, 0.4],
+    ];
+    let wi = 0;
+    while (wi < ws.length - 2 && t >= ws[wi + 1][0]) wi++;
+    const wa = ws[wi], wb = ws[wi + 1], wu = clamp((t - wa[0]) / (wb[0] - wa[0]));
+    L.uW.value.set(lerp(wa[1], wb[1], wu), lerp(wa[2], wb[2], wu), lerp(wa[3], wb[3], wu), lerp(wa[4], wb[4], wu));
+    L.uGold.value = lerp(wa[5], wb[5], wu);
+    L.uWarm.value = 0.25;
+    L.uFlash.value = (t > T.star ? 1.2 * Math.exp(-4 * (t - T.star)) : 0) + (t > T.open ? 1.5 * Math.exp(-3 * (t - T.open)) : 0);
     if (t > sp[0] && t < sp[1]) {
       const u = seg(t, sp[0], sp[1]);
       const y = 0.9 + u * (this.treeTop - 1.2);
@@ -1344,17 +1481,28 @@ export class Christmas3D {
       const r = this.radAt(y) + 0.12;
       this.spark.visible = true;
       this.spark.position.set(Math.sin(a) * r, y, Math.cos(a) * r);
-      this.spark.scale.setScalar(1.3);
+      this.spark.scale.setScalar(1.5);
       const wp = this.spark.getWorldPosition(new V3());
-      this.parts.spawn(wp.x, wp.y, wp.z, (Math.random() - 0.5) * 2, Math.random() * 1.5, (Math.random() - 0.5) * 2, 0.6, COLORS.gold, 0.14, 1.5, 2, HOT);
+      for (let i = 0; i < 2; i++) this.parts.spawn(wp.x, wp.y, wp.z, (Math.random() - 0.5) * 2, Math.random() * 1.5, (Math.random() - 0.5) * 2, 0.6, COLORS.gold, 0.14, 1.5, 2, HOT);
     } else this.spark.visible = false;
-    this.treeLight.intensity = (anyOn / this.treeLights.length) * 10 + (t > T.star ? 5 : 0);
+    const lit = clamp(onU);
+    this.treeLight.intensity = lit * 7 + (t > T.star ? 3 : 0);
+    // 下からのライトと地面の光
+    const showA = seg(t, T.star, T.star + 1) * (1 - seg(t, T.end[0], T.end[0] + 0.8));
+    this.upMats.forEach((m, i) => {
+      m.uniforms.uColor.value.setHSL((tt * 0.12 + i * 0.25) % 1, 0.9, 0.55);
+      m.uniforms.uAlpha.value = showA * 0.55;
+    });
+    this.groundGlow.material.color.setHSL((tt * 0.12) % 1, 0.7, 0.18 * lit + 0.12 * showA);
     // 星
     const sOn = seg(t, T.star, T.star + 0.6);
     this.star.rotation.y = tt * 0.8;
     this.starMatT.emissiveIntensity = sOn * (2.2 + Math.sin(tt * 4) * 0.4) + (t > T.star ? 4 * Math.exp(-3 * (t - T.star)) : 0);
     const boost = t > T.star ? 1 + 5 * Math.exp(-2.5 * (t - T.star)) : 0;
-    this.starGlow.scale.setScalar(Math.max(0.01, sOn * 2.0 * boost * (1 + Math.sin(tt * 4) * 0.05)));
+    this.starGlow.scale.setScalar(Math.max(0.01, sOn * 2.2 * Math.min(boost, 2.5) * (1 + Math.sin(tt * 4) * 0.05)));
+    this.starRays.material.color.setScalar(sOn * (0.45 + 0.15 * Math.sin(tt * 3)) * (1 + Math.min(boost, 3) * 0.3));
+    this.starRays.material.rotation = tt * 0.3;
+    this.starRays.scale.setScalar(3.4 + Math.min(boost, 3) * 0.8);
     if (!this.fired.has('star') && t >= T.star && t < T.star + 1) {
       this.fired.add('star');
       const wp = this.star.getWorldPosition(new V3());
@@ -1440,7 +1588,7 @@ export class Christmas3D {
       const P = this.parts;
       for (let i = 0; i < 70; i++) {
         const a = Math.random() * TAU, s = 2 + Math.random() * 5;
-        P.spawn(Math.cos(a) * 1.3, 0.1, 5.2 + Math.sin(a) * 1.3, Math.cos(a) * s, 0.5 + Math.random() * 2.0, Math.sin(a) * s, 0.6 + Math.random() * 0.5, [0.16, 0.18, 0.24], 0.25 + Math.random() * 0.25, 3, 2, 0);
+        P.spawn(Math.cos(a) * 1.3, 0.1, 5.9 + Math.sin(a) * 1.3, Math.cos(a) * s, 0.5 + Math.random() * 2.0, Math.sin(a) * s, 0.6 + Math.random() * 0.5, [0.16, 0.18, 0.24], 0.25 + Math.random() * 0.25, 3, 2, 0);
       }
     }
     // 開く前のすき間の光
@@ -1449,7 +1597,7 @@ export class Christmas3D {
     const to = t - T.open;
     const I = open ? (to < 0.3 ? to / 0.3 : 1) * (0.4 + 0.6 * Math.exp(-1.2 * Math.max(0, to - 0.3))) : leak * 0.3;
     this.bigInner.color.setRGB(1.6 * I + 0.02, 1.35 * I + 0.02, 0.8 * I + 0.02);
-    this.boxLight.position.set(0, 2.2, 5.2);
+    this.boxLight.position.set(0, 2.2, 5.9);
     this.boxLight.intensity = I * 25;
     const lid = this.bigLid;
     if (open) {
@@ -1467,7 +1615,7 @@ export class Christmas3D {
     if (!this.fired.has('open') && t >= T.open && t < T.open + 1) {
       this.fired.add('open');
       const P = this.parts;
-      const top = new V3(0, this.bigH + 0.2, 5.2);
+      const top = new V3(0, this.bigH + 0.2, 5.9);
       const n = Math.round(320 * (this.q < 1 ? 0.55 : 1));
       for (let i = 0; i < n; i++) {
         const a = Math.random() * TAU, sp = 0.5 + Math.random() * 3.5, up = 6 + Math.random() * 12;
@@ -1490,7 +1638,7 @@ export class Christmas3D {
       c.alive = i < n;
       if (!c.alive) return;
       if (i % 3 === 0) {
-        c.p.set(0, this.bigH + 0.3, 5.2);
+        c.p.set(0, this.bigH + 0.3, 5.9);
         c.v.set((Math.random() - 0.5) * 5, 7 + Math.random() * 8, (Math.random() - 0.5) * 5);
       } else {
         const s = i % 3 === 1 ? -1 : 1;
