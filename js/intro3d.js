@@ -412,12 +412,45 @@ export class Christmas3D {
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this._loop = this._loop.bind(this);
-    // 最初の1フレームでシェーダーを準備しておく
-    this.renderer.compile(this.scene, this.camera);
-    this.prewarm();
   }
 
-  // 封筒の画面のあいだに、一度ぜんぶ描いて準備しておく（爆発の瞬間のカクつき防止）
+  // 読み込み画面のあいだに、すべての描き方を準備しておく（途中で止まらないように）
+  async warmup(onP = () => {}) {
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    const shown = [this.team.group, this.bigGift, this.beams, this.ring, this.sky, this.village, this.tree, this.lasers, this.textBack, this.coreGlow, this.spark, ...this.lanterns.map((l) => l.g), ...this.flashes.map((f) => f.s)];
+    const saved = shown.map((o) => o.visible);
+    shown.forEach((o) => { o.visible = true; });
+    this.skySphere.visible = true; this.moon.visible = true; this.moonGlow.visible = true;
+    this.conf.count = 4;
+    this.textBack.material.opacity = 0.01;
+    for (let i = 0; i < 40; i++) { this.parts.spawn(0, 8, 0, 0, 0, 0, 0.2, COLORS.gold, 0.1); this.textParts.spawn(0, 8, 0, 0, 0, 0, 0.2, COLORS.gold, 0.1); }
+    this.parts.update(0.01, 0); this.textParts.update(0.01, 0);
+    const c = this.camera;
+    c.position.set(0, 4.6, 17); c.lookAt(0, 4.8, 0); c.updateMatrixWorld();
+    onP(0.05);
+    try {
+      if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, c);
+      else this.renderer.compile(this.scene, c);
+    } catch (e) { console.warn(e); }
+    onP(0.45);
+    const views = [
+      [[0, 4.6, 17], [0, 4.8, 0]], [[0, 6, 22], [0, 28, -60]], [[0, 7, 22], [0, 8, 0]], [[6, 5.6, 15], [0, 5.6, 0]], [[0, 4, 15], [0, 3.4, 4]],
+    ];
+    for (let i = 0; i < views.length; i++) {
+      const [p, l] = views[i];
+      c.position.set(p[0], p[1], p[2]); c.lookAt(l[0], l[1], l[2]); c.updateMatrixWorld();
+      this.composer.render(1 / 60);
+      await nextFrame();
+      onP(0.45 + (0.55 * (i + 1)) / views.length);
+    }
+    shown.forEach((o, i) => { o.visible = saved[i]; });
+    this.conf.count = 0;
+    this.textBack.material.opacity = 0;
+    this.parts.clear(); this.textParts.clear();
+    this.renderer.clear();
+    onP(1);
+  }
+
   prewarm() {
     try {
       const c = this.camera;
@@ -1110,7 +1143,9 @@ export class Christmas3D {
     this.last = performance.now();
     this.t = offset;
     this.mode = 'intro';
-    if (offset < T.flash) this.prewarm();
+    // 1フレーム描いてから表示する
+    this.update(offset, 1 / 60);
+    this.composer.render(1 / 60);
     this.cv.style.opacity = '1';
     this.ov.style.opacity = '1';
     for (const k of ['t1', 't2', 't3', 'ho']) this.el[k].classList.remove('on');

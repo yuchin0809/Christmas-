@@ -71,6 +71,45 @@
   .env-wrap { transition: transform .9s cubic-bezier(.5,0,.75,0), opacity .8s ease .1s; }
   .env-wrap.fly { transform: translateY(75vh) rotate(5deg); opacity: 0; }
   #envScreen.gone { opacity: 0; transform: scale(1.25); pointer-events: none; }
+  #envScreen.wait { display: none; }
+
+  /* ---------- 読み込み画面 ---------- */
+  #loading {
+    position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 16px; transition: opacity .8s ease, transform .8s ease;
+    background: radial-gradient(ellipse at 50% 40%, rgba(40,30,80,.35), rgba(5,8,30,.85));
+  }
+  #loading.done { opacity: 0; transform: scale(1.08); pointer-events: none; }
+  #ldTree { width: 132px; height: 160px; overflow: visible; filter: drop-shadow(0 8px 18px rgba(0,0,0,.4)); }
+  #ldTree .lt { fill: #2a3550; transition: fill .3s, filter .3s; }
+  #ldTree .lt.on:nth-of-type(5n+1) { fill: #ff5a6e; filter: drop-shadow(0 0 5px #ff5a6e); }
+  #ldTree .lt.on:nth-of-type(5n+2) { fill: #ffd34d; filter: drop-shadow(0 0 5px #ffd34d); }
+  #ldTree .lt.on:nth-of-type(5n+3) { fill: #7ec8ff; filter: drop-shadow(0 0 5px #7ec8ff); }
+  #ldTree .lt.on:nth-of-type(5n+4) { fill: #ff8ad8; filter: drop-shadow(0 0 5px #ff8ad8); }
+  #ldTree .lt.on:nth-of-type(5n+5) { fill: #8dffb0; filter: drop-shadow(0 0 5px #8dffb0); }
+  #ldTree .ldstar { fill: #5a4a20; transform-origin: 66px 16px; transition: fill .4s; }
+  #ldTree.full .ldstar { fill: #ffd34d; filter: drop-shadow(0 0 10px #ffd34d); animation: ldspin 2.4s linear infinite; }
+  #ldTree .lt.on { animation: ldtw 1.4s ease-in-out infinite; }
+  #ldTree .lt:nth-of-type(odd).on { animation-delay: .7s; }
+  .ld-title { font-family: "Great Vibes", cursive; color: var(--gold); font-size: clamp(34px, 10vw, 52px); line-height: 1; text-shadow: 0 0 16px rgba(255,190,80,.5); }
+  .ld-msg { color: #ffeec8; font-size: 14px; letter-spacing: .08em; min-height: 20px; }
+  .ld-bar {
+    position: relative; width: min(78vw, 320px); height: 16px; border-radius: 99px; padding: 2px;
+    background: rgba(255,255,255,.08); box-shadow: 0 0 0 1.5px rgba(243,207,115,.7) inset, 0 4px 14px rgba(0,0,0,.35);
+  }
+  #ldFill {
+    position: relative; height: 100%; width: 0; border-radius: 99px; overflow: visible;
+    background: repeating-linear-gradient(45deg, #e8344e 0 9px, #fff7f0 9px 18px); background-size: 25.5px 25.5px;
+    animation: ldstripe .8s linear infinite; box-shadow: 0 0 10px rgba(255,120,120,.5);
+  }
+  #ldFill::after {
+    content: ""; position: absolute; right: -9px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%);
+    background: radial-gradient(circle, #fff 0 25%, rgba(255,220,120,.9) 35%, rgba(255,200,80,0) 70%); border-radius: 50%;
+  }
+  #ldPct { font-weight: 700; font-size: 22px; color: var(--gold); letter-spacing: .05em; text-shadow: 0 0 10px rgba(255,190,80,.5); }
+  @keyframes ldstripe { to { background-position: 25.5px 0; } }
+  @keyframes ldtw { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
+  @keyframes ldspin { 0%,100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.15) rotate(10deg); } }
   .env-title {
     font-family: "Great Vibes", cursive; font-size: clamp(40px, 12vw, 64px); color: var(--gold);
     text-shadow: 0 0 18px rgba(255,190,80,.55); margin: 0; line-height: 1; opacity: 0; animation: fadeUp 1.4s .2s ease forwards;
@@ -224,7 +263,28 @@
 <canvas id="scene3d"></canvas>
 <div id="ovl"></div>
 
-<div id="envScreen">
+<div id="loading">
+  <svg id="ldTree" viewBox="0 0 132 160">
+    <polygon class="ldstar" points="66,2 70,12 81,12 72,19 75,30 66,23 57,30 60,19 51,12 62,12"/>
+    <polygon points="66,22 96,62 36,62" fill="#1e7a4a"/>
+    <polygon points="66,44 108,98 24,98" fill="#1a6e42"/>
+    <polygon points="66,72 122,138 10,138" fill="#155f38"/>
+    <rect x="58" y="138" width="16" height="16" rx="2" fill="#6b4226"/>
+    <path d="M36 62 Q66 72 96 62 M24 98 Q66 110 108 98 M10 138 Q66 152 122 138" stroke="#f4f8ff" stroke-width="4" fill="none" stroke-linecap="round" opacity=".85"/>
+    <circle class="lt" cx="66" cy="38" r="3.6"/><circle class="lt" cx="56" cy="52" r="3.6"/><circle class="lt" cx="78" cy="54" r="3.6"/>
+    <circle class="lt" cx="48" cy="74" r="3.6"/><circle class="lt" cx="66" cy="68" r="3.6"/><circle class="lt" cx="86" cy="78" r="3.6"/>
+    <circle class="lt" cx="40" cy="92" r="3.6"/><circle class="lt" cx="62" cy="90" r="3.6"/><circle class="lt" cx="94" cy="92" r="3.6"/>
+    <circle class="lt" cx="30" cy="124" r="3.6"/><circle class="lt" cx="52" cy="112" r="3.6"/><circle class="lt" cx="76" cy="118" r="3.6"/>
+    <circle class="lt" cx="100" cy="114" r="3.6"/><circle class="lt" cx="44" cy="132" r="3.6"/><circle class="lt" cx="66" cy="130" r="3.6"/>
+    <circle class="lt" cx="90" cy="132" r="3.6"/><circle class="lt" cx="112" cy="130" r="3.6"/>
+  </svg>
+  <div class="ld-title">Merry Christmas</div>
+  <div class="ld-msg" id="ldMsg">サンタさんがソリを準備中…</div>
+  <div class="ld-bar"><div id="ldFill"></div></div>
+  <div id="ldPct">0%</div>
+</div>
+
+<div id="envScreen" class="wait">
   <p class="env-title">Merry Christmas</p>
   <div class="env-wrap" id="envWrap">
   <div class="envelope" id="envelope" aria-label="封筒（上にスライドして開ける）">

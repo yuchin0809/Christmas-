@@ -8,9 +8,71 @@ const scene = new ChristmasScene($('#scene'));
 window.__scene = scene;
 // 3D演出（読み込めない端末では2Dの演出を使う）
 let s3d = null;
-const s3dReady = params.has('2d') ? Promise.resolve() : import('./intro3d.js')
-  .then((m) => { s3d = new m.Christmas3D($('#scene3d'), $('#ovl')); window.__s3d = s3d; })
-  .catch((e) => { console.warn('3D unavailable', e); s3d = null; });
+
+// ---------- 読み込み画面（パーセンテージ） ----------
+const PR = {
+  parts: { data: [0.05, 0], music: [0.25, 0], three: [0.25, 0], fonts: [0.05, 0], build: [0.05, 0], warm: [0.35, 0] },
+  shown: 0,
+  set(k, v) { this.parts[k][1] = Math.max(this.parts[k][1], Math.min(1, v)); },
+  target() { let w = 0, v = 0; for (const k in this.parts) { w += this.parts[k][0]; v += this.parts[k][0] * this.parts[k][1]; } return v / w; },
+};
+const LD_MSG = ['サンタさんがソリを準備中…', 'トナカイにごはんをあげています…', 'ツリーに電飾をつけています…', 'プレゼントを包んでいます…', '準備ができたよ！'];
+(function ldLoop() {
+  const el = $('#loading');
+  if (!el || el.classList.contains('done')) return;
+  const tg = PR.target();
+  PR.shown += (tg - PR.shown) * 0.12;
+  if (tg - PR.shown < 0.002) PR.shown = tg;
+  const p = PR.shown;
+  const pct = Math.floor(p * 100);
+  $('#ldFill').style.width = `${(p * 100).toFixed(1)}%`;
+  $('#ldPct').textContent = `${pct}%`;
+  $('#ldMsg').textContent = LD_MSG[p >= 0.999 ? 4 : Math.min(3, Math.floor(p * 4))];
+  document.querySelectorAll('#ldTree .lt').forEach((c, i, all) => c.classList.toggle('on', p >= (i + 1) / (all.length + 1)));
+  $('#ldTree').classList.toggle('full', p >= 0.999);
+  requestAnimationFrame(ldLoop);
+})();
+
+async function fetchProgress(url, onP, opts) {
+  const r = await fetch(url, opts);
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  const total = parseInt(r.headers.get('content-length') || '0', 10);
+  if (!r.body || !r.body.getReader) { const b = new Uint8Array(await r.arrayBuffer()); onP(1); return b; }
+  const reader = r.body.getReader();
+  const chunks = [];
+  let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.length;
+    onP(total ? got / total : Math.min(0.95, got / 3000000));
+  }
+  const out = new Uint8Array(got);
+  let o = 0;
+  for (const c of chunks) { out.set(c, o); o += c.length; }
+  onP(1);
+  return out;
+}
+
+async function load3D() {
+  const doneAll = () => { PR.set('three', 1); PR.set('build', 1); PR.set('warm', 1); };
+  if (params.has('2d')) { doneAll(); return; }
+  try {
+    await fetchProgress('js/vendor/three.module.min.js', (v) => PR.set('three', v * 0.95));
+    const m = await import('./intro3d.js');
+    PR.set('three', 1);
+    await new Promise((r) => requestAnimationFrame(r));
+    s3d = new m.Christmas3D($('#scene3d'), $('#ovl'));
+    window.__s3d = s3d;
+    PR.set('build', 1);
+    await s3d.warmup((v) => PR.set('warm', v));
+  } catch (e) {
+    console.warn('3D unavailable', e);
+    s3d = null;
+  }
+  doneAll();
+}
 
 const ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
 const ICON_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></svg>';
@@ -44,13 +106,14 @@ async function load() {
   const id = m[1];
   const key = await importKey(b64urlDecode(m[2]));
   const data = await decryptJSON(key, await fetchBin(`memories/${id}/data.bin`, true));
+  PR.set('data', 1);
   let cfg = {}, musicUrl = null;
   if (data.siteKey) {
     const sk = await importKey(b64urlDecode(data.siteKey));
     try { cfg = await decryptJSON(sk, await fetchBin('assets/config.bin', true)); } catch (e) { console.warn('config', e); }
     if (cfg.music) {
       try {
-        const mb = await decryptBytes(sk, await fetchBin(`assets/${cfg.music}`));
+        const mb = await decryptBytes(sk, await fetchProgress(`assets/${cfg.music}`, (v) => PR.set('music', v * 0.97)));
         musicUrl = URL.createObjectURL(new Blob([mb], { type: cfg.musicType || 'audio/mpeg' }));
       } catch (e) { console.warn('music', e); }
     }
@@ -94,6 +157,13 @@ function prepareAudio(url, start) {
   });
 }
 
+function hideLoading() {
+  const el = $('#loading');
+  el.classList.add('done');
+  $('#envScreen').classList.remove('wait');
+  setTimeout(() => el.remove(), 900);
+}
+
 function showHint(html, pulse) {
   const el = $('#hint');
   el.innerHTML = html;
@@ -113,9 +183,15 @@ function showError(msg) {
 // ---------- 起動 ----------
 (async function init() {
   let res;
+  const threeP = load3D();
   try {
     res = await load();
+    PR.set('data', 1);
+    PR.set('music', 1);
   } catch (e) {
+    PR.set('data', 1); PR.set('music', 1);
+    await threeP;
+    hideLoading();
     console.error(e);
     if (e.status === 404) showError('まだ準備中みたいです。<br>少し時間をおいてから、もう一度開いてね。');
     else if (e.name === 'OperationError') showError('QRコードの読み取りがうまくいかなかったみたい。<br>もう一度読み取ってみてね。');
@@ -128,8 +204,15 @@ function showError(msg) {
   const to = S.data?.to || '';
   $('#envTo').textContent = to ? `${to}へ` : 'あなたへ';
   scene.setName(to);
-  const [audio] = await Promise.all([prepareAudio(res.musicUrl, S.cfg.musicStart), loadFonts(to), Promise.race([s3dReady, wait(9000)])]);
+  const [audio] = await Promise.all([
+    prepareAudio(res.musicUrl, S.cfg.musicStart),
+    loadFonts(to).then(() => PR.set('fonts', 1)),
+    threeP,
+  ]);
   S.audio = audio;
+  for (const k in PR.parts) PR.set(k, 1);
+  await wait(700);
+  hideLoading();
   showHint('<div class="swipe"><div class="chevs"><i></i><i></i><i></i></div><span>上にスライドして開けてね</span></div>');
   setupSwipe();
   if (params.has('auto')) open();
