@@ -1,0 +1,347 @@
+// QR を読み取った人が見るページ
+import { b64urlDecode, importKey, decryptBytes, decryptJSON, wait } from './common.js';
+import { ChristmasScene } from './intro.js';
+
+const $ = (s) => document.querySelector(s);
+const params = new URLSearchParams(location.search);
+const scene = new ChristmasScene($('#scene'));
+
+const ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+const ICON_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></svg>';
+
+const S = { data: null, cfg: {}, photos: {}, audio: null, opened: false };
+
+async function fetchBin(path, fresh) {
+  const r = await fetch(path + (fresh ? `?t=${Date.now()}` : ''), { cache: fresh ? 'no-store' : 'default' });
+  if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+  return new Uint8Array(await r.arrayBuffer());
+}
+
+function waitPreview() {
+  return new Promise((resolve) => {
+    window.addEventListener('message', (e) => {
+      if (e.origin !== location.origin || !e.data || e.data.type !== 'xmas-preview') return;
+      const { data, cfg, musicUrl, photos } = e.data;
+      const ph = {};
+      for (const k in photos) ph[k] = Promise.resolve(photos[k]);
+      resolve({ data, cfg: cfg || {}, musicUrl, photos: ph });
+    });
+    parent.postMessage({ type: 'xmas-ready' }, location.origin);
+  });
+}
+
+async function load() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h === 'preview') return waitPreview();
+  const m = h.match(/^([a-z0-9]{6,16})\.([A-Za-z0-9_-]{16,})$/);
+  if (!m) return { data: null, cfg: {}, photos: {} };
+  const id = m[1];
+  const key = await importKey(b64urlDecode(m[2]));
+  const data = await decryptJSON(key, await fetchBin(`memories/${id}/data.bin`, true));
+  let cfg = {}, musicUrl = null;
+  if (data.siteKey) {
+    const sk = await importKey(b64urlDecode(data.siteKey));
+    try { cfg = await decryptJSON(sk, await fetchBin('assets/config.bin', true)); } catch (e) { console.warn('config', e); }
+    if (cfg.music) {
+      try {
+        const mb = await decryptBytes(sk, await fetchBin(`assets/${cfg.music}`));
+        musicUrl = URL.createObjectURL(new Blob([mb], { type: cfg.musicType || 'audio/mpeg' }));
+      } catch (e) { console.warn('music', e); }
+    }
+  }
+  const photos = {};
+  for (const s of data.slides || []) {
+    if (!s.img) continue;
+    photos[s.img] = fetchBin(`memories/${id}/${s.img}`)
+      .then((b) => decryptBytes(key, b))
+      .then((b) => URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })));
+    photos[s.img].catch(() => {});
+  }
+  return { data, cfg, musicUrl, photos };
+}
+
+function loadFonts(name) {
+  const list = [
+    '48px "Great Vibes"',
+    '600 20px "Klee One"',
+  ];
+  const ps = list.map((f) => document.fonts.load(f));
+  ps.push(document.fonts.load('700 30px "Zen Maru Gothic"', (name || '') + 'へ'));
+  return Promise.race([Promise.all(ps), wait(4000)]).catch(() => {});
+}
+
+function prepareAudio(url, start) {
+  if (!url) return Promise.resolve(null);
+  const a = new Audio();
+  a.src = url;
+  a.loop = true;
+  a.preload = 'auto';
+  a.volume = 0.9;
+  return new Promise((resolve) => {
+    let done = false;
+    const ok = () => { if (done) return; done = true; resolve(a); };
+    a.addEventListener('canplaythrough', ok, { once: true });
+    a.addEventListener('loadedmetadata', () => { try { a.currentTime = start || 0; } catch {} }, { once: true });
+    a.addEventListener('error', () => { if (!done) { done = true; resolve(null); } }, { once: true });
+    setTimeout(ok, 7000);
+    a.load();
+  });
+}
+
+function showHint(html, pulse) {
+  const el = $('#hint');
+  el.innerHTML = html;
+  el.classList.toggle('pulse', !!pulse);
+}
+
+function showError(msg) {
+  $('#envelope').style.display = 'none';
+  showHint('');
+  const d = document.createElement('div');
+  d.className = 'err';
+  d.innerHTML = `<div>${msg}</div><button class="pill">もう一度読み込む</button>`;
+  d.querySelector('button').onclick = () => location.reload();
+  $('#envScreen').appendChild(d);
+}
+
+// ---------- 起動 ----------
+(async function init() {
+  let res;
+  try {
+    res = await load();
+  } catch (e) {
+    console.error(e);
+    if (e.status === 404) showError('まだ準備中みたいです。<br>少し時間をおいてから、もう一度開いてね。');
+    else if (e.name === 'OperationError') showError('QRコードの読み取りがうまくいかなかったみたい。<br>もう一度読み取ってみてね。');
+    else showError('読み込みに失敗しました。<br>電波のいいところでもう一度開いてね。');
+    return;
+  }
+  S.data = res.data;
+  S.cfg = res.cfg || {};
+  S.photos = res.photos || {};
+  const to = S.data?.to || '';
+  $('#envTo').textContent = to ? `${to}へ` : 'あなたへ';
+  scene.setName(to);
+  const [audio] = await Promise.all([prepareAudio(res.musicUrl, S.cfg.musicStart), loadFonts(to)]);
+  S.audio = audio;
+  showHint('<span>タップして開けてね</span>', true);
+  const env = $('#envelope');
+  env.addEventListener('click', open);
+  $('#envScreen').addEventListener('click', (e) => { if (e.target.id === 'envScreen') open(); });
+  if (params.has('auto')) open();
+})();
+
+function setupSound() {
+  const b = $('#sound');
+  if (!S.audio) return;
+  b.classList.remove('hidden');
+  const render = () => { b.innerHTML = S.audio.muted ? ICON_OFF : ICON_ON; };
+  render();
+  b.onclick = (e) => { e.stopPropagation(); S.audio.muted = !S.audio.muted; if (!S.audio.muted && S.audio.paused) S.audio.play().catch(() => {}); render(); };
+}
+
+async function open() {
+  if (S.opened) return;
+  S.opened = true;
+  if (S.audio) {
+    try { S.audio.currentTime = S.cfg.musicStart || 0; } catch {}
+    S.audio.play().catch(() => {});
+    setupSound();
+  }
+  showHint('');
+  $('#envelope').classList.add('open');
+  await wait(params.has('auto') ? 0 : 1900);
+  $('#envScreen').classList.add('gone');
+  playIntro(parseFloat(params.get('seek')) || 0);
+}
+
+function playIntro(offset = 0) {
+  const skip = $('#skip');
+  scene.start(offset);
+  const st = setTimeout(() => { if (scene.mode === 'intro') skip.classList.add('show'); }, 2500);
+  skip.onclick = () => { skip.classList.remove('show'); scene.skip(); };
+  scene.onEnd = () => {
+    clearTimeout(st);
+    skip.classList.remove('show');
+    startMemories();
+  };
+}
+
+// ---------- 思い出のスライド ----------
+const M = { slides: [], i: 0, timer: null, remain: 0, started: 0, holdT: null, paused: false };
+
+function buildSlides() {
+  const d = S.data;
+  const list = [];
+  if (d) {
+    list.push({ type: 'opening', text: d.opening || '' });
+    for (const s of d.slides || []) {
+      if (!s.img && !(s.text || '').trim()) continue;
+      list.push({ type: s.img ? 'photo' : 'text', text: s.text || '', img: s.img });
+    }
+  }
+  list.push({ type: 'ending', text: d?.ending || '' });
+  return list;
+}
+
+function charLen(t) { return Array.from(t || '').length; }
+
+function durationOf(s) {
+  const n = charLen(s.text);
+  if (s.type === 'opening') return Math.min(12000, 4200 + n * 90);
+  if (s.type === 'photo') return Math.min(16000, 5200 + n * 110);
+  if (s.type === 'text') return Math.min(16000, 3800 + n * 120);
+  return 0;
+}
+
+function typed(el, text, delay = 0) {
+  const chars = Array.from(text || '');
+  const step = Math.min(0.055, 2.6 / Math.max(1, chars.length));
+  chars.forEach((c, i) => {
+    if (c === '\n') { el.appendChild(document.createElement('br')); return; }
+    const sp = document.createElement('span');
+    sp.textContent = c;
+    sp.style.animationDelay = `${delay + i * step}s`;
+    el.appendChild(sp);
+  });
+}
+
+function startMemories() {
+  M.slides = buildSlides();
+  M.i = 0;
+  const mem = $('#mem');
+  mem.classList.remove('hidden');
+  requestAnimationFrame(() => mem.classList.add('show'));
+  const bars = $('#bars');
+  bars.innerHTML = '';
+  M.slides.forEach(() => { const b = document.createElement('div'); b.className = 'bar'; b.innerHTML = '<i></i>'; bars.appendChild(b); });
+  bars.style.display = M.slides.length > 1 ? '' : 'none';
+  show(0);
+}
+
+function setBars() {
+  const bars = $('#bars').children;
+  for (let k = 0; k < bars.length; k++) {
+    bars[k].className = 'bar' + (k < M.i ? ' done' : k === M.i && M.slides[k].type !== 'ending' ? ' cur' : k === M.i ? ' done' : '');
+  }
+}
+
+async function show(i) {
+  clearTimeout(M.timer);
+  M.i = i;
+  M.paused = false;
+  const mem = $('#mem');
+  mem.classList.remove('paused');
+  const s = M.slides[i];
+  mem.classList.toggle('ending', s.type === 'ending');
+  const stage = $('#stage');
+  for (const old of stage.children) { old.classList.add('leave'); setTimeout(() => old.remove(), 700); }
+  const el = document.createElement('div');
+  el.className = `slide slide-${s.type}`;
+  const dur = durationOf(s);
+  const bg = $('#bgphoto');
+
+  if (s.type === 'opening') {
+    el.innerHTML = '<div class="deco">✦ ✦ ✦</div><h1 class="to"></h1><p class="msg"></p>';
+    el.querySelector('.to').textContent = `${S.data.to || ''}へ`;
+    typed(el.querySelector('.msg'), s.text, 0.9);
+    bg.classList.remove('show');
+  } else if (s.type === 'photo') {
+    const tilt = (Math.random() * 5 - 2.5).toFixed(2);
+    el.innerHTML = `<div class="polaroid" style="--tilt:${tilt}deg"><div class="ph"><span class="spinner"></span></div></div><p class="msg"></p>`;
+    typed(el.querySelector('.msg'), s.text, 0.8);
+  } else if (s.type === 'text') {
+    el.innerHTML = '<div class="note"><p class="msg"></p></div>';
+    typed(el.querySelector('.msg'), s.text, 0.5);
+    bg.classList.remove('show');
+  } else {
+    el.innerHTML = '<div class="end-title">Merry Christmas</div><p class="msg"></p><p class="from"></p><div class="btns"><button class="pill" id="again">もう一度見る</button><button class="pill ghost" id="againMem">思い出だけ見る</button></div>';
+    typed(el.querySelector('.msg'), s.text, 1.0);
+    const from = S.cfg.from || S.data?.from || '';
+    el.querySelector('.from').textContent = from ? `from ${from}` : '';
+    el.querySelector('#again').onclick = replayAll;
+    el.querySelector('#againMem').onclick = () => show(0);
+    bg.classList.remove('show');
+  }
+  stage.appendChild(el);
+  setBars();
+
+  if (s.type === 'photo') {
+    const ph = el.querySelector('.ph');
+    let url = null;
+    try { url = await S.photos[s.img]; } catch {}
+    if (M.i !== i) return;
+    if (url) {
+      const img = new Image();
+      img.src = url;
+      try { await img.decode(); } catch {}
+      if (M.i !== i) return;
+      const ar = Math.max(0.75, Math.min(1.34, (img.naturalWidth || 1) / (img.naturalHeight || 1)));
+      ph.style.setProperty('--ar', ar.toFixed(3));
+      ph.style.setProperty('--dur', `${dur + 1500}ms`);
+      ph.style.setProperty('--kx', `${(Math.random() * 6 - 3).toFixed(1)}%`);
+      ph.style.setProperty('--ky', `${(Math.random() * 6 - 3).toFixed(1)}%`);
+      ph.innerHTML = '';
+      ph.appendChild(img);
+      bg.style.backgroundImage = `url("${url}")`;
+      bg.classList.add('show');
+    } else {
+      ph.innerHTML = '';
+    }
+  }
+  if (dur > 0) {
+    const bar = $('#bars').children[i];
+    bar.style.setProperty('--d', `${dur}ms`);
+    // アニメーションをリセット
+    const fill = bar.firstElementChild;
+    fill.style.animation = 'none';
+    void fill.offsetWidth;
+    fill.style.animation = '';
+    M.remain = dur;
+    M.started = performance.now();
+    M.timer = setTimeout(next, dur);
+  }
+}
+
+function next() { if (M.i < M.slides.length - 1) show(M.i + 1); }
+function prev() { show(Math.max(0, M.i - 1)); }
+
+function pause() {
+  if (M.paused || !M.remain) return;
+  M.paused = true;
+  clearTimeout(M.timer);
+  M.remain -= performance.now() - M.started;
+  $('#mem').classList.add('paused');
+}
+function resume() {
+  if (!M.paused) return;
+  M.paused = false;
+  $('#mem').classList.remove('paused');
+  M.started = performance.now();
+  M.timer = setTimeout(next, Math.max(200, M.remain));
+}
+
+for (const [id, fn] of [['#tapPrev', prev], ['#tapNext', next]]) {
+  const z = $(id);
+  let down = 0;
+  z.addEventListener('pointerdown', () => { down = performance.now(); M.holdT = setTimeout(pause, 260); });
+  z.addEventListener('pointerup', () => {
+    clearTimeout(M.holdT);
+    if (performance.now() - down < 260) fn();
+    else resume();
+  });
+  z.addEventListener('pointercancel', () => { clearTimeout(M.holdT); resume(); });
+  z.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+function replayAll() {
+  clearTimeout(M.timer);
+  const mem = $('#mem');
+  mem.classList.remove('show');
+  setTimeout(() => {
+    mem.classList.add('hidden');
+    $('#stage').innerHTML = '';
+    $('#bgphoto').classList.remove('show');
+    playIntro(0);
+  }, 900);
+}

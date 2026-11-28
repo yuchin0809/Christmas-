@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f3d2a">
+<meta name="robots" content="noindex">
+<title>思い出メーカー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Klee+One:wght@600&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f8f3ea; --card: #ffffff; --ink: #2b2420; --sub: #7a6e64; --line: #e8dfd2;
+    --red: #c4162f; --red-d: #9c0f24; --green: #12583a; --gold: #d8a63f;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body { background: var(--bg); color: var(--ink); font-family: "Zen Maru Gothic", system-ui, sans-serif; font-size: 16px; line-height: 1.6; }
+  header {
+    position: sticky; top: 0; z-index: 10; padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: linear-gradient(135deg, #0f3d2a, #1d6a45); color: #fff; display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.15);
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: 700; flex: 1; }
+  header h1 small { font-family: "Great Vibes", cursive; color: #ffe08a; font-size: 22px; font-weight: 400; margin-right: 6px; }
+  header button { background: rgba(255,255,255,.14); color: #fff; border: 0; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px 16px 120px; }
+  .view { display: none; }
+  .view.on { display: block; animation: vin .3s ease; }
+  @keyframes vin { from { opacity: 0; transform: translateY(6px); } }
+  .card { background: var(--card); border-radius: 16px; padding: 18px 16px; margin-bottom: 16px; box-shadow: 0 1px 0 var(--line), 0 6px 20px rgba(80,50,20,.06); }
+  .card h2 { font-size: 17px; margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+  .card h2 .no { background: var(--red); color: #fff; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; flex: none; }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 4px; font-weight: 700; }
+  input[type=text], input[type=password], input[type=number], textarea {
+    width: 100%; font: inherit; font-size: 16px; padding: 11px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: #fffdf9; color: var(--ink);
+  }
+  textarea { min-height: 84px; resize: vertical; font-family: "Klee One", "Zen Maru Gothic", serif; line-height: 1.7; }
+  input:focus, textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(216,166,63,.2); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-weight: 700; font-size: 15px;
+    padding: 12px 18px; border-radius: 12px; border: 0; cursor: pointer; background: var(--red); color: #fff; box-shadow: 0 3px 0 var(--red-d);
+  }
+  .btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--red-d); }
+  .btn.green { background: var(--green); box-shadow: 0 3px 0 #0a3a26; }
+  .btn.gold { background: linear-gradient(180deg, #f3cf73, #d8a63f); color: #3a2400; box-shadow: 0 3px 0 #a87a1e; }
+  .btn.ghost { background: #fff; color: var(--ink); box-shadow: 0 0 0 1.5px var(--line) inset; }
+  .btn.small { padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+  .btn.block { width: 100%; }
+  .btn:disabled { opacity: .45; pointer-events: none; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .muted { color: var(--sub); font-size: 13px; }
+  .note { background: #fff7e3; border: 1px solid #f0dca8; border-radius: 12px; padding: 10px 12px; font-size: 13px; color: #6b5420; }
+  details { margin-top: 10px; }
+  summary { cursor: pointer; font-size: 14px; color: var(--green); font-weight: 700; }
+  ol.steps { padding-left: 20px; font-size: 14px; margin: 8px 0; }
+  ol.steps li { margin: 6px 0; }
+  code { background: #f2ece2; padding: 1px 6px; border-radius: 5px; font-size: 13px; }
+  a { color: var(--red); }
+
+  .person { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .person:first-of-type { border-top: 0; }
+  .person .av { width: 44px; height: 44px; border-radius: 50%; flex: none; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 18px; background: linear-gradient(135deg, #e0435a, #a30f25); }
+  .person .info { flex: 1; min-width: 0; }
+  .person .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .empty { text-align: center; color: var(--sub); padding: 18px 0 6px; font-size: 14px; }
+
+  .slide-card { border: 1.5px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; background: #fffdf9; }
+  .slide-card .top { display: flex; gap: 12px; align-items: flex-start; }
+  .slide-card .num { font-weight: 700; color: var(--red); font-size: 14px; }
+  .thumb { width: 92px; height: 92px; border-radius: 10px; background: #efe7da center/cover no-repeat; flex: none; display: grid; place-items: center; color: var(--sub); font-size: 11px; text-align: center; cursor: pointer; overflow: hidden; }
+  .slide-card textarea { min-height: 92px; }
+  .tools { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tools .btn { flex: 1; min-width: 56px; }
+
+  .actionbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    background: rgba(255,255,255,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-top: 1px solid var(--line);
+    display: none; gap: 8px; justify-content: center;
+  }
+  .actionbar.on { display: flex; }
+  .actionbar .btn { flex: 1; max-width: 220px; padding: 12px 8px; }
+
+  .qrimg { width: 100%; max-width: 420px; display: block; margin: 0 auto 14px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.2); }
+  .url { word-break: break-all; font-size: 12px; color: var(--sub); background: #f6f1e8; border-radius: 10px; padding: 8px 10px; margin: 10px 0; }
+
+  #busy { position: fixed; inset: 0; z-index: 50; background: rgba(20,14,10,.55); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 14px; color: #fff; font-weight: 700; }
+  #busy.on { display: flex; }
+  .spin { width: 38px; height: 38px; border-radius: 50%; border: 4px solid rgba(255,255,255,.25); border-top-color: #ffe08a; animation: sp 1s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px); z-index: 60; background: #2b2420; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 14px; opacity: 0; transition: .3s; pointer-events: none; max-width: calc(100% - 32px); width: max-content; text-align: center; }
+  #toast.on { opacity: 1; transform: translateX(-50%); }
+  #pv { position: fixed; inset: 0; z-index: 40; background: #000; display: none; }
+  #pv.on { display: block; }
+  #pv iframe { width: 100%; height: 100%; border: 0; }
+  #pv button { position: absolute; left: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 2; }
+</style>
+</head>
+<body>
+<header>
+  <h1><small>Merry Christmas</small>思い出メーカー</h1>
+  <button id="btnLogout" style="display:none">設定</button>
+</header>
+
+<main>
+  <!-- はじめての設定 -->
+  <section class="view" id="vSetup">
+    <div class="card">
+      <h2>🎄 はじめての設定</h2>
+      <p class="muted" style="margin-top:0">保存先の GitHub につなぎます。一度設定すれば、この端末では次から自動でつながります。</p>
+      <label for="inToken">GitHub のトークン</label>
+      <input type="password" id="inToken" autocomplete="off" placeholder="github_pat_ で始まる文字列">
+      <details>
+        <summary>トークンの作り方</summary>
+        <ol class="steps">
+          <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">このページ</a>を開く（GitHub にログイン）</li>
+          <li><b>Token name</b> に <code>christmas</code> と入力</li>
+          <li><b>Expiration</b> は <code>90 days</code> を選ぶ</li>
+          <li><b>Repository access</b> で <b>Only select repositories</b> → <code>Christmas-</code> を選ぶ</li>
+          <li><b>Permissions</b> の <b>Repository permissions</b> → <b>Contents</b> を <b>Read and write</b> にする</li>
+          <li>一番下の <b>Generate token</b> を押して、出てきた文字列をコピーしてここに貼る</li>
+        </ol>
+      </details>
+      <label for="inPass">合言葉（自分で決める）</label>
+      <input type="password" id="inPass" autocomplete="off" placeholder="例：santa-2026-yuki">
+      <p class="muted" style="margin:6px 0 0">保存したデータの鍵になります。別の端末で開くときも同じ合言葉を使います。忘れないようにメモしてね。</p>
+      <details>
+        <summary>保存先（ふつうは変更不要）</summary>
+        <label for="inOwner">ユーザー名</label>
+        <input type="text" id="inOwner" autocomplete="off">
+        <label for="inRepo">リポジトリ名</label>
+        <input type="text" id="inRepo" autocomplete="off">
+      </details>
+      <div style="margin-top:18px"><button class="btn block" id="btnConnect">接続する</button></div>
+      <p class="muted" id="setupMsg" style="color:var(--red)"></p>
+    </div>
+  </section>
+
+  <!-- ホーム -->
+  <section class="view" id="vHome">
+    <div class="card">
+      <h2><span class="no">1</span>全体の設定</h2>
+      <label for="inFrom">差出人の名前（最後に「from ○○」と出ます）</label>
+      <input type="text" id="inFrom" placeholder="例：ゆうた">
+      <label>BGM（曲のファイル）</label>
+      <div class="row">
+        <button class="btn ghost small" id="btnMusic">🎵 曲ファイルを選ぶ</button>
+        <span class="muted" id="musicName">未設定</span>
+      </div>
+      <input type="file" id="fileMusic" accept="audio/*,.mp3,.m4a,.aac,.wav" hidden>
+      <label for="inStart">曲の再生開始位置（秒）</label>
+      <input type="number" id="inStart" min="0" step="1" value="0" inputmode="numeric">
+      <p class="muted" style="margin:6px 0 0">曲はループ再生されます。イントロを飛ばしたいときは開始位置を変えてね。</p>
+      <div style="margin-top:14px"><button class="btn green block" id="btnSaveCfg">設定を保存</button></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="no">2</span>メッセージを送る人</h2>
+      <div id="people"></div>
+      <div style="margin-top:12px"><button class="btn block" id="btnAdd">＋ 新しい人を追加</button></div>
+    </div>
+    <p class="muted" style="text-align:center">公開先：<span id="siteUrl"></span></p>
+  </section>
+
+  <!-- 編集 -->
+  <section class="view" id="vEdit">
+    <div class="row" style="margin-bottom:12px"><button class="btn ghost small" id="btnBack">‹ 一覧に戻る</button></div>
+    <div class="card">
+      <h2>🎁 あて先</h2>
+      <label for="inTo">相手の名前（「○○へ」と表示されます）</label>
+      <input type="text" id="inTo" placeholder="例：はるか">
+      <label for="inOpening">はじめのメッセージ</label>
+      <textarea id="inOpening" placeholder="メリークリスマス！&#10;いつも本当にありがとう。&#10;今年の思い出を振り返ってみたよ。"></textarea>
+    </div>
+    <div class="card">
+      <h2>📸 思い出（写真とメッセージ）</h2>
+      <div id="slides"></div>
+      <div class="row">
+        <button class="btn green" style="flex:1" id="btnAddPhotos">＋ 写真を追加</button>
+        <button class="btn ghost" style="flex:1" id="btnAddText">＋ 文字だけ</button>
+      </div>
+      <input type="file" id="filePhotos" accept="image/*" multiple hidden>
+      <input type="file" id="fileReplace" accept="image/*" hidden>
+      <p class="muted">写真は何枚でもOK。複数まとめて選べます。順番は ↑↓ で入れ替えられます。</p>
+    </div>
+    <div class="card">
+      <h2>💌 さいごのメッセージ</h2>
+      <textarea id="inEnding" placeholder="これからもよろしくね！&#10;素敵なクリスマスを🎄"></textarea>
+    </div>
+    <div style="text-align:center"><button class="btn ghost small" id="btnDelete" style="color:var(--red)">この人を削除</button></div>
+  </section>
+
+  <!-- QR -->
+  <section class="view" id="vQR">
+    <div class="row" style="margin-bottom:12px"><button class="btn ghost small" id="btnQrBack">‹ 戻る</button></div>
+    <div class="card" style="text-align:center">
+      <h2 style="justify-content:center">🎄 <span id="qrTitle"></span></h2>
+      <img id="qrImg" class="qrimg" alt="QRコード">
+      <div class="row" style="justify-content:center">
+        <button class="btn" id="btnDl">画像を保存</button>
+        <button class="btn gold" id="btnShare">共有・写真に保存</button>
+      </div>
+      <div class="url" id="qrUrl"></div>
+      <div class="row" style="justify-content:center">
+        <button class="btn ghost small" id="btnCopy">URLをコピー</button>
+        <button class="btn ghost small" id="btnOpen">開いて確認</button>
+      </div>
+      <p class="note" style="text-align:left;margin-top:14px">保存した直後は、見られるようになるまで1〜2分かかることがあります。「開いて確認」で表示されればOK！<br>※このQRを持っている人だけが思い出を見られます。</p>
+    </div>
+  </section>
+</main>
+
+<div class="actionbar" id="bar">
+  <button class="btn ghost" id="btnPreview">▶ プレビュー</button>
+  <button class="btn" id="btnSave">保存する</button>
+  <button class="btn gold" id="btnQR">QRコードを作る</button>
+</div>
+
+<div id="busy"><div class="spin"></div><div id="busyMsg">保存中…</div></div>
+<div id="toast"></div>
+<div id="pv"><button class="btn ghost small" id="btnPvClose">✕ 閉じる</button><iframe id="pvFrame" allow="autoplay"></iframe></div>
+
+<script src="js/vendor/qrcode.js"></script>
+<script type="module" src="js/editor.js"></script>
+</body>
+</html>
