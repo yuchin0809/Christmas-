@@ -421,7 +421,8 @@ export class Christmas3D {
   prewarm() {
     try {
       const c = this.camera;
-      const shown = [this.team.group, this.bigGift, this.beams, this.ring, ...this.lanterns.map((l) => l.g)];
+      const shown = [this.team.group, this.bigGift, this.beams, this.ring, this.sky, this.village, this.tree, this.lasers, ...this.lanterns.map((l) => l.g)];
+      this.skySphere.visible = true; this.moon.visible = true; this.moonGlow.visible = true;
       shown.forEach((o) => { o.visible = true; });
       this.conf.count = 4;
       c.position.set(0, 4.6, 17); c.lookAt(0, 4.8, 0); c.updateMatrixWorld();
@@ -467,6 +468,7 @@ export class Christmas3D {
     const scale = (H * pr) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
     this.parts.mat.uniforms.uScale.value = scale;
     this.textParts.mat.uniforms.uScale.value = scale;
+    if (this.decoUni) this.decoUni.uScale.value = scale;
     this.snowMat.uniforms.uScale.value = scale;
     this.starMat.uniforms.uScale.value = scale;
     this.lightUni.uScale.value = scale;
@@ -504,7 +506,8 @@ export class Christmas3D {
       vertexShader: 'varying vec3 vP; void main(){ vP = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
       fragmentShader: 'uniform vec3 top; uniform vec3 mid; uniform vec3 bot; varying vec3 vP; void main(){ float h = vP.y; vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.8, h)) : mix(bot, mid, smoothstep(-0.05, 0.15, h)); gl_FragColor = vec4(c, 1.0); }',
     });
-    this.sky.add(new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMat));
+    this.skySphere = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMat);
+    this.sky.add(this.skySphere);
     // 星
     const ns = 2200, sp = new Float32Array(ns * 3), sph = new Float32Array(ns), ssz = new Float32Array(ns);
     for (let i = 0; i < ns; i++) {
@@ -642,6 +645,7 @@ export class Christmas3D {
         }
       }
       this.village.add(house);
+      if (i < 7) { house.updateMatrixWorld(true); (this.houseTops = this.houseTops || []).push(house.localToWorld(new V3(0, h + rh * 0.55, d / 2 + 0.25))); }
     });
     this.village.updateMatrixWorld(true);
     const bulbG = new THREE.SphereGeometry(0.055, 8, 6);
@@ -770,6 +774,7 @@ export class Christmas3D {
 
     this.textBack = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: 0x02030c, transparent: true, opacity: 0, depthWrite: false }));
     this.world.add(this.textBack);
+    this.buildDeco(R);
     // 「Ho Ho Ho!」用
     this.tmpV = new V3();
   }
@@ -1105,6 +1110,7 @@ export class Christmas3D {
     this.last = performance.now();
     this.t = offset;
     this.mode = 'intro';
+    if (offset < T.flash) this.prewarm();
     this.cv.style.opacity = '1';
     this.ov.style.opacity = '1';
     for (const k of ['t1', 't2', 't3', 'ho']) this.el[k].classList.remove('on');
@@ -1122,11 +1128,11 @@ export class Christmas3D {
     this.last = now;
     this.t = (now - this.t0) / 1000;
     this.avgDt = this.avgDt * 0.92 + dt * 0.08;
-    if (this.q > 0.4 && this.t > 1.5) {
+    if (this.q > 0.4 && (this.t < T.flash - 0.6 || this.t > T.flash + 3)) {
       this.slowFor = this.avgDt > 0.03 ? this.slowFor + dt : Math.max(0, this.slowFor - dt);
-      if (this.slowFor > 1.2) {
+      if (this.slowFor > 1.6) {
         this.q = this.q === 1 ? 0.6 : 0.4;
-        this.slowFor = -1.5;
+        this.slowFor = -3;
         if (this.q < 0.5) this.bloom.enabled = false;
         this.resize();
       }
@@ -1220,13 +1226,207 @@ export class Christmas3D {
     this.lightFlash(pos, A, 120 * scale);
   }
 
+
+  // ---------- いろんな光の飾り ----------
+  buildDeco(R) {
+    const P = [], K = [], U = [], RN = [], SD = [];
+    const add = (v, kind, u, seed) => { P.push(v.x, v.y, v.z); K.push(kind); U.push(u); RN.push(R()); SD.push(seed); };
+    // 光だけでできたツリー（8本）
+    const coneAngles = [-60, -95, -130, -165, 60, 95, 130, 165];
+    coneAngles.forEach((deg, ti) => {
+      const a = (deg * Math.PI) / 180, r0 = 9.2;
+      const cx = Math.sin(a) * r0, cz = Math.cos(a) * r0;
+      const h = 3.2 + R() * 1.2, rad = 1.1;
+      const n = 150;
+      for (let i = 0; i < n; i++) {
+        const u = i / n;
+        const ang = u * TAU * 9;
+        const r = rad * (1 - u);
+        add(new V3(cx + Math.sin(ang) * r, 0.15 + u * h, cz + Math.cos(ang) * r), 0, u, ti);
+      }
+      add(new V3(cx, h + 0.35, cz), 2, 1, ti);
+    });
+    // 家と家の間のガーランド
+    const fronts = this.houseTops || [];
+    for (let i = 0; i < fronts.length - 1; i++) {
+      const a = fronts[i], b = fronts[i + 1];
+      if (a.distanceTo(b) > 9) continue;
+      for (let k = 0; k <= 26; k++) {
+        const u = k / 26;
+        const p = a.clone().lerp(b, u);
+        p.y -= Math.sin(u * Math.PI) * 0.9;
+        add(p, 1, u, i);
+      }
+    }
+    // 道の街灯とつなぐ電飾
+    this.postTops = [];
+    for (const x of [-2.7, 2.7]) {
+      for (const z of [7.4, 9.8, 12.2]) {
+        const top = new V3(x, 1.9, z);
+        this.postTops.push(top);
+        for (let k = 0; k < 6; k++) add(top.clone().add(new V3((R() - 0.5) * 0.12, (R() - 0.5) * 0.12, (R() - 0.5) * 0.12)), 2, 0, 0);
+      }
+    }
+    for (const x of [-2.7, 2.7]) {
+      for (const [z0, z1] of [[7.4, 9.8], [9.8, 12.2]]) {
+        for (let k = 1; k < 14; k++) {
+          const u = k / 14;
+          add(new V3(x, 1.9 - Math.sin(u * Math.PI) * 0.35, lerp(z0, z1, u)), 1, u, 3);
+        }
+      }
+    }
+    // ツリーの足元の虹色の輪
+    for (let i = 0; i < 110; i++) {
+      const u = i / 110, a = u * TAU;
+      add(new V3(Math.sin(a) * 4.5, 0.12, Math.cos(a) * 4.5), 3, u, 0);
+    }
+    // つららライト
+    for (const b of this.roofBulbs) {
+      const wp = b.house.localToWorld(b.p.clone());
+      const len = 0.25 + R() * 0.3;
+      for (let k = 1; k <= 4; k++) add(wp.clone().add(new V3(0, -len * (k / 4), 0)), 4, k / 4, 0);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('kind', new THREE.Float32BufferAttribute(K, 1));
+    geo.setAttribute('u', new THREE.Float32BufferAttribute(U, 1));
+    geo.setAttribute('rnd', new THREE.Float32BufferAttribute(RN, 1));
+    geo.setAttribute('seed', new THREE.Float32BufferAttribute(SD, 1));
+    this.decoUni = { uTime: { value: 0 }, uOn: { value: 0 }, uScale: { value: 400 }, uFin: { value: 0 } };
+    this.decoMat = new THREE.ShaderMaterial({
+      uniforms: this.decoUni,
+      vertexShader: `
+        attribute float kind; attribute float u; attribute float rnd; attribute float seed;
+        uniform float uTime; uniform float uOn; uniform float uScale; uniform float uFin;
+        varying vec3 vC;
+        vec3 hsv(float h) { return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+        void main() {
+          float tw = 0.6 + 0.4 * sin(uTime * (2.0 + rnd * 4.0) + rnd * 50.0);
+          vec3 c; float sz;
+          if (kind < 0.5) {
+            float wave = 0.35 + 0.9 * smoothstep(0.75, 1.0, 0.5 + 0.5 * sin(u * 28.0 - uTime * 5.0));
+            c = hsv(fract(seed * 0.137 + uTime * 0.05 + u * 0.15)) * wave + vec3(0.15);
+            sz = 0.11;
+          } else if (kind < 1.5) {
+            c = hsv(floor(rnd * 6.0) / 6.0) * tw; sz = 0.12;
+          } else if (kind < 2.5) {
+            c = vec3(1.0, 0.75, 0.4) * (0.9 + 0.1 * tw); sz = 0.3;
+          } else if (kind < 3.5) {
+            c = hsv(fract(u * 2.0 - uTime * 0.6)) * (0.8 + 0.4 * smoothstep(0.9, 1.0, 0.5 + 0.5 * sin(u * 62.8 - uTime * 9.0))); sz = 0.16;
+          } else if (kind < 4.5) {
+            float d = fract(u * 0.5 - uTime * 0.9 - rnd * 3.0);
+            c = vec3(0.75, 0.9, 1.0) * (0.15 + 1.4 * exp(-d * 7.0)); sz = 0.07;
+          } else {
+            float sp = step(0.93, fract(rnd * 13.0 + uTime * 0.8));
+            c = vec3(0.6, 0.85, 1.0) * (0.7 + 0.3 * tw) + vec3(1.5) * sp; sz = 0.16;
+          }
+          float on = step(rnd, uOn * 1.05);
+          vC = c * 1.9 * on * (1.0 + uFin * 0.5);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = sz * (0.85 + 0.3 * rnd) * uScale / max(0.3, -mv.z);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        varying vec3 vC;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          float a = 1.0 - smoothstep(0.0, 0.5, d);
+          float core = 1.0 - smoothstep(0.0, 0.16, d);
+          gl_FragColor = vec4(max(vC * (a * a * 0.7 + core * 1.3), 0.0), 1.0);
+        }`,
+      blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
+    });
+    this.deco = new THREE.Points(geo, this.decoMat);
+    this.deco.frustumCulled = false;
+    this.village.add(this.deco);
+    // 街灯の柱
+    const poleMat = std(0x1d3b2c, 0.5, 0.3, { envMap: this.env });
+    const goldMat = std(0xffcc55, 0.3, 0.9, { envMap: this.env });
+    for (const tp of this.postTops) {
+      this.village.add(mesh(new THREE.CylinderGeometry(0.06, 0.09, 1.8, 10), poleMat, tp.x, 0.9, tp.z));
+      this.village.add(mesh(new THREE.SphereGeometry(0.09, 10, 8), goldMat, tp.x, 1.78, tp.z));
+    }
+    // 雪の結晶のイルミネーション
+    const fp = [], fk = [], fu = [], fr = [], fs = [];
+    for (let arm = 0; arm < 6; arm++) {
+      const a = (arm / 6) * TAU;
+      const dir = new V3(Math.cos(a), Math.sin(a), 0);
+      const side = new V3(-dir.y, dir.x, 0);
+      for (let k = 0; k <= 12; k++) { const p = dir.clone().multiplyScalar(k / 12); fp.push(p.x, p.y, 0); }
+      for (const bpos of [0.45, 0.72]) {
+        for (const sg of [-1, 1]) {
+          for (let k = 1; k <= 4; k++) {
+            const p = dir.clone().multiplyScalar(bpos + k * 0.05).addScaledVector(side, sg * k * 0.07);
+            fp.push(p.x, p.y, 0);
+          }
+        }
+      }
+    }
+    const nf = fp.length / 3;
+    for (let i = 0; i < nf; i++) { fk.push(5); fu.push(0); fr.push(R()); fs.push(0); }
+    const fgeo = new THREE.BufferGeometry();
+    fgeo.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3));
+    fgeo.setAttribute('kind', new THREE.Float32BufferAttribute(fk, 1));
+    fgeo.setAttribute('u', new THREE.Float32BufferAttribute(fu, 1));
+    fgeo.setAttribute('rnd', new THREE.Float32BufferAttribute(fr, 1));
+    fgeo.setAttribute('seed', new THREE.Float32BufferAttribute(fs, 1));
+    this.flakes = [];
+    for (const [x, y, z, sc] of [[-6, 10.5, 0.5, 1.3], [6, 10.8, 0.5, 1.3], [-4.2, 13.4, -3, 1.1], [4.4, 13.2, -3, 1.1], [0, 15.2, -5, 1.4]]) {
+      const f = new THREE.Points(fgeo, this.decoMat);
+      f.position.set(x, y, z);
+      f.scale.setScalar(sc);
+      f.frustumCulled = false;
+      this.flakes.push(f);
+      this.village.add(f);
+    }
+    // レーザー光線
+    this.lasers = new THREE.Group();
+    this.laserMats = [];
+    const lg = new THREE.CylinderGeometry(0.035, 0.035, 60, 6, 1, true);
+    lg.translate(0, 30, 0);
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(0, 0, 0), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false });
+      const l = new THREE.Mesh(lg, m);
+      this.laserMats.push(m);
+      this.lasers.add(l);
+    }
+    this.lasers.position.set(0, this.treeTop * TREE_S + 0.6, 0);
+    this.lasers.visible = false;
+    this.village.add(this.lasers);
+  }
+
+  updateDeco(t) {
+    if (!this.decoUni) return;
+    const tt = performance.now() / 1000;
+    this.decoUni.uTime.value = tt;
+    this.decoUni.uOn.value = this.mode === 'intro' ? seg(t, T.roof - 0.3, T.roof + 2.2) : 1;
+    this.decoUni.uFin.value = seg(t, T.open, T.open + 1);
+    this.flakes.forEach((f, i) => { f.rotation.z = tt * (0.15 + i * 0.03) * (i % 2 ? -1 : 1); f.rotation.y = Math.sin(tt * 0.4 + i) * 0.3; });
+    const on = (t > T.star && t < T.star + 3.2) || (t > T.open + 0.2 && t < T.end[0]);
+    const a = on ? 1 : 0;
+    this.lasers.visible = on;
+    if (on) {
+      const cols = [[0.2, 2.2, 0.6], [2.2, 0.3, 1.6], [0.3, 1.6, 2.4], [2.2, 1.6, 0.3]];
+      this.lasers.children.forEach((l, i) => {
+        const ph = tt * (0.7 + i * 0.07) + i * 0.8;
+        l.rotation.set(Math.sin(ph) * 0.9 - 0.25, (i / 8) * TAU + tt * 0.3, Math.cos(ph * 0.8) * 0.9);
+        const c = cols[i % 4];
+        this.laserMats[i].color.setRGB(c[0] * a, c[1] * a, c[2] * a);
+      });
+    }
+  }
+
   // ---------- 毎フレームの更新 ----------
   update(t, dt) {
     const cam = this.camera;
     const P = this.parts;
     // 空と村の表示
     const pre = t < T.flash;
-    this.sky.visible = !pre;
+    this.sky.visible = true;
+    this.skySphere.visible = !pre;
+    this.moon.visible = !pre;
+    this.moonGlow.visible = !pre;
+    this.starMat.uniforms.uAlpha.value = pre ? 0.35 * seg(t, 0, 1.2) : 1;
     this.village.visible = !pre;
     this.scene.fog.density = pre ? 0 : 0.011;
     this.hemi.intensity = pre ? 0 : 0.55;
@@ -1238,7 +1438,7 @@ export class Christmas3D {
     this.snowMat.uniforms.uTime.value = tt;
     for (const m of this.auroraMats) {
       m.uniforms.uTime.value = tt;
-      m.uniforms.uAlpha.value = seg(t, T.flash, T.flash + 3) * (1 - 0.35 * seg(t, T.fw, T.fw + 2));
+      m.uniforms.uAlpha.value = pre ? 0 : seg(t, T.flash, T.flash + 3) * (1 - 0.35 * seg(t, T.fw, T.fw + 2));
     }
 
     this.updateCamera(t);
@@ -1298,6 +1498,7 @@ export class Christmas3D {
     this.updateFireworks(t);
     this.updateConfetti(t, dt);
     this.updateExtras(t, dt);
+    this.updateDeco(t);
     // 文字が出ている間は、まわりを少し落ち着かせる
     const calm = this.q >= 0.5 ? seg(t, T.title + 0.3, T.title + 1.3) * (1 - seg(t, T.end[0], T.end[0] + 0.6)) : 0;
     this.calm = calm;
