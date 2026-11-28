@@ -120,8 +120,8 @@ export class ChristmasScene {
     this.darkGlow = makeGlow('5,8,30');
     this.searchImg = [makeSearch('255,236,180'), makeSearch('255,140,210'), makeSearch('140,220,255')];
     this.auroraCv = document.createElement('canvas');
-    this.auroraCv.width = 64;
-    this.auroraCv.height = 72;
+    this.auroraCv.width = 256;
+    this.auroraCv.height = 128;
     this._loop = this._loop.bind(this);
     window.addEventListener('resize', () => this.resize());
     this.resize();
@@ -653,7 +653,7 @@ export class ChristmasScene {
         const a = (0.35 + 0.3 * Math.sin(u * 6 + t * 1.1 + b * 3)) * (b === 2 ? 0.7 : 1);
         if (a <= 0.01) continue;
         g.globalAlpha = a;
-        g.drawImage(strip, x, y - hh, 1.25, hh);
+        g.drawImage(strip, x - 0.5, y - hh, 2, hh);
       }
     }
     ctx.globalCompositeOperation = 'lighter';
