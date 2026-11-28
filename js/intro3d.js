@@ -421,11 +421,12 @@ export class Christmas3D {
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
-      this.running = false;
-      this.cv.style.opacity = '0';
-      this.ov.style.opacity = '0';
-      if (this.onLost) this.onLost(this.t || 0);
+      this.fail('lost');
     });
+    // 止まっていないか見張る（2.5秒以上止まったら2Dに切り替え）
+    setInterval(() => {
+      if (this.mode === 'intro' && this.running && this.lastFrameAt && performance.now() - this.lastFrameAt > 2500) this.fail('stall');
+    }, 500);
   }
 
   // 読み込み画面のあいだに、すべての描き方を準備しておく（途中で止まらないように）
@@ -520,7 +521,7 @@ export class Christmas3D {
 
   setupComposer() {
     const r = this.renderer;
-    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: new URLSearchParams(location.search).has('nomsaa') ? 0 : 2 });
+    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: new URLSearchParams(location.search).has('nomsaa') ? 0 : 4 });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.45, 1.0);
@@ -1186,6 +1187,8 @@ export class Christmas3D {
     this.skipAt = null;
     this.ended = false;
     this.maxDt = 0;
+    this.checked = offset > T.flash + 1;
+    this.lastFrameAt = 0;
     this.t0 = performance.now() - offset * 1000;
     this.last = performance.now();
     this.t = offset;
@@ -1202,6 +1205,18 @@ export class Christmas3D {
     if (!this.running) { this.running = true; requestAnimationFrame(this._loop); }
   }
   skip() { if (this.mode === 'intro' && this.skipAt === null) this.skipAt = this.t; }
+
+  // 3Dがうまく動かないときは2Dに切り替える
+  fail(reason) {
+    if (this.failed) return;
+    this.failed = reason + (this.lastErr ? `:${this.lastErr}` : '');
+    console.warn('3D failed:', this.failed);
+    this.running = false;
+    this.mode = 'idle';
+    this.cv.style.opacity = '0';
+    this.ov.style.opacity = '0';
+    if (this.onLost) this.onLost(this.t || 0, this.failed);
+  }
   stop() { this.running = false; this.mode = 'idle'; }
 
   _loop(now) {
@@ -1234,10 +1249,27 @@ export class Christmas3D {
       this.lastErr = 'render: ' + ((e && e.message) || String(e));
       console.error(e);
     }
+    this.lastFrameAt = performance.now();
+    // 本当に描けているか確認（爆発のあと、空が見えているはずの時間に）
+    if (!this.checked && this.t > T.flash + 1.2 && this.t < T.flash + 6) {
+      this.checked = true;
+      try {
+        const gl = this.renderer.getContext();
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+        const px = new Uint8Array(4);
+        let maxv = 0;
+        for (const [fx, fy] of [[0.5, 0.5], [0.2, 0.7], [0.8, 0.7], [0.5, 0.85], [0.3, 0.3], [0.7, 0.3], [0.5, 0.15], [0.1, 0.5]]) {
+          gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+          maxv = Math.max(maxv, px[0], px[1], px[2]);
+        }
+        this.blackCheck = maxv;
+        if (maxv < 6) this.fail('black');
+      } catch (e) { console.warn(e); }
+    }
     if (this.dbg && (!this.dbgNext || now > this.dbgNext)) {
       this.dbgNext = now + 400;
       const inf = this.renderer.info;
-      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
+      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0} px=${this.blackCheck ?? '-'}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
     }
     const endAt = this.skipAt !== null ? this.skipAt + 0.8 : this.duration;
     if (this.t >= endAt && !this.ended) {
