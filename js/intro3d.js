@@ -411,12 +411,21 @@ export class Christmas3D {
     this.makeOverlay();
     if (new URLSearchParams(location.search).has('debug')) {
       this.dbg = document.createElement('div');
-      this.dbg.style.cssText = 'position:fixed;left:6px;top:calc(6px + env(safe-area-inset-top));z-index:99;font:12px monospace;color:#0f0;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:6px;pointer-events:none';
+      this.dbg.style.cssText = 'position:fixed;left:6px;top:calc(6px + env(safe-area-inset-top));z-index:99;font:12px monospace;color:#0f0;background:rgba(0,0,0,.7);padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre-wrap;max-width:92vw';
       document.body.appendChild(this.dbg);
     }
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this._loop = this._loop.bind(this);
+    // 3Dの画面がスマホに止められたとき（メモリ不足など）は2Dに切り替える
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.lost = true;
+      this.running = false;
+      this.cv.style.opacity = '0';
+      this.ov.style.opacity = '0';
+      if (this.onLost) this.onLost(this.t || 0);
+    });
   }
 
   // 読み込み画面のあいだに、すべての描き方を準備しておく（途中で止まらないように）
@@ -426,6 +435,7 @@ export class Christmas3D {
     const saved = shown.map((o) => o.visible);
     shown.forEach((o) => { o.visible = true; });
     this.skySphere.visible = true; this.moon.visible = true; this.moonGlow.visible = true;
+    this.curtain.visible = false;
     this.conf.count = 4;
     this.textBack.material.opacity = 0.01;
     for (let i = 0; i < 40; i++) { this.parts.spawn(0, 8, 0, 0, 0, 0, 0.2, COLORS.gold, 0.1); this.textParts.spawn(0, 8, 0, 0, 0, 0, 0.2, COLORS.gold, 0.1); }
@@ -510,7 +520,7 @@ export class Christmas3D {
 
   setupComposer() {
     const r = this.renderer;
-    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: new URLSearchParams(location.search).has('nomsaa') ? 0 : 4 });
+    const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: new URLSearchParams(location.search).has('nomsaa') ? 0 : 2 });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.45, 1.0);
@@ -839,6 +849,11 @@ export class Christmas3D {
     this.textBack = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: 0x02030c, transparent: true, opacity: 0, depthWrite: false }));
     this.world.add(this.textBack);
     this.buildDeco(R);
+    // 最初の真っ黒な時間に、裏で全部描いておくための黒い幕
+    this.curtain = new THREE.Mesh(new THREE.SphereGeometry(30, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, depthWrite: true }));
+    this.curtain.renderOrder = -10;
+    this.curtain.frustumCulled = false;
+    S.add(this.curtain);
     // 「Ho Ho Ho!」用
     this.tmpV = new V3();
   }
@@ -1205,11 +1220,24 @@ export class Christmas3D {
       }
     }
     if (dt > (this.maxDt || 0) && this.t > 0.3) { this.maxDt = dt; this.maxAt = this.t; }
-    this.update(this.t, dt);
-    this.composer.render(dt);
+    try {
+      this.update(this.t, dt);
+    } catch (e) {
+      this.errCount = (this.errCount || 0) + 1;
+      this.lastErr = (e && e.message) || String(e);
+      console.error(e);
+    }
+    try {
+      this.composer.render(dt);
+    } catch (e) {
+      this.errCount = (this.errCount || 0) + 1;
+      this.lastErr = 'render: ' + ((e && e.message) || String(e));
+      console.error(e);
+    }
     if (this.dbg && (!this.dbgNext || now > this.dbgNext)) {
       this.dbgNext = now + 400;
-      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)}`;
+      const inf = this.renderer.info;
+      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
     }
     const endAt = this.skipAt !== null ? this.skipAt + 0.8 : this.duration;
     if (this.t >= endAt && !this.ended) {
@@ -1495,14 +1523,16 @@ export class Christmas3D {
     // 空と村の表示
     const pre = t < T.flash;
     this.sky.visible = true;
-    this.skySphere.visible = !pre;
-    this.moon.visible = !pre;
-    this.moonGlow.visible = !pre;
-    this.starMat.uniforms.uAlpha.value = pre ? 0.35 * seg(t, 0, 1.2) : 1;
-    this.village.visible = !pre;
-    this.scene.fog.density = pre ? 0 : 0.011;
-    this.hemi.intensity = pre ? 0 : 0.55;
-    this.moonLight.intensity = pre ? 0 : 0.75;
+    this.skySphere.visible = true;
+    this.moon.visible = true;
+    this.moonGlow.visible = true;
+    this.starMat.uniforms.uAlpha.value = 1;
+    this.village.visible = true;
+    this.curtain.visible = pre;
+    this.curtain.position.copy(this.camera.position);
+    // 幕より手前にある地面などは、真っ黒な霧で隠す
+    this.scene.fog.color.setHex(pre ? 0x000000 : 0x0d1838);
+    this.scene.fog.density = pre ? 0.6 : 0.011;
     this.snowMat.uniforms.uAlpha.value = seg(t, T.flash, T.flash + 2);
     const tt = performance.now() / 1000;
     this.starMat.uniforms.uTime.value = tt;

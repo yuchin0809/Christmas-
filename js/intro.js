@@ -142,6 +142,9 @@ export class ChristmasScene {
     if (this.mode === 'intro' && this.skipAt === null) this.skipAt = this.t;
   }
   setName(n) { this.name = n || ''; }
+  // 3Dを使うときは、2Dの村の画像を捨ててメモリを空ける
+  freeLayers() { this.lite = true; this.layers = null; }
+  restoreLayers() { this.lite = false; this.buildLayers(); }
 
   // ---------- レイアウト ----------
   resize() {
@@ -345,7 +348,7 @@ export class ChristmasScene {
     for (let i = 0; i < nsnow; i++) this.snow.push(this.newFlake(R, true));
     this.glints = [];
     for (let i = 0; i < 40; i++) this.glints.push({ x: R() * W, y: gy + R() * (H - gy), ph: R() * TAU, sp: 1 + R() * 2 });
-    this.buildLayers();
+    if (!this.lite) this.buildLayers();
   }
 
   newFlake(R = Math.random, anywhere = false) {

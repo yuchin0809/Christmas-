@@ -1,6 +1,6 @@
 // QR を読み取った人が見るページ
-import { b64urlDecode, importKey, decryptBytes, decryptJSON, wait } from './common.js';
-import { ChristmasScene } from './intro.js';
+import { b64urlDecode, importKey, decryptBytes, decryptJSON, wait } from './common.js?v=20261128a';
+import { ChristmasScene } from './intro.js?v=20261128a';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -60,11 +60,12 @@ async function load3D() {
   if (params.has('2d')) { doneAll(); return; }
   try {
     await fetchProgress('js/vendor/three.module.min.js', (v) => PR.set('three', v * 0.95));
-    const m = await import('./intro3d.js');
+    const m = await import('./intro3d.js?v=20261128a');
     PR.set('three', 1);
     await new Promise((r) => requestAnimationFrame(r));
     s3d = new m.Christmas3D($('#scene3d'), $('#ovl'));
     window.__s3d = s3d;
+    scene.freeLayers();
     PR.set('build', 1);
     await s3d.warmup((v) => PR.set('warm', v));
   } catch (e) {
@@ -309,6 +310,17 @@ function playIntro(offset = 0) {
     scene.paused = true;
   }
   eng.start(offset);
+  if (s3d) {
+    // 3Dが止められたら、その場から2Dの演出で続ける
+    s3d.onLost = (t) => {
+      s3d = null;
+      scene.paused = false;
+      scene.restoreLayers();
+      scene.start(Math.min(t, scene.duration - 1));
+      skip.onclick = () => { skip.classList.remove('show'); scene.skip(); };
+      scene.onEnd = () => { skip.classList.remove('show'); startMemories(); };
+    };
+  }
   const st = setTimeout(() => { if (eng.mode === 'intro') skip.classList.add('show'); }, 2500);
   skip.onclick = () => { skip.classList.remove('show'); eng.skip(); };
   eng.onEnd = () => {
