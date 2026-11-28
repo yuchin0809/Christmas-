@@ -125,12 +125,65 @@ function showError(msg) {
   scene.setName(to);
   const [audio] = await Promise.all([prepareAudio(res.musicUrl, S.cfg.musicStart), loadFonts(to)]);
   S.audio = audio;
-  showHint('<span>タップして開けてね</span>', true);
-  const env = $('#envelope');
-  env.addEventListener('click', open);
-  $('#envScreen').addEventListener('click', (e) => { if (e.target.id === 'envScreen') open(); });
+  showHint('<div class="swipe"><div class="chevs"><i></i><i></i><i></i></div><span>上にスライドして開けてね</span></div>');
+  setupSwipe();
   if (params.has('auto')) open();
 })();
+
+// ---------- 上にスライドして開ける ----------
+function setupSwipe() {
+  const scr = $('#envScreen'), env = $('#envelope');
+  const card = env.querySelector('.card'), flap = env.querySelector('.flap'), seal = env.querySelector('.seal');
+  let startY = null, lastY = 0, lastT = 0, vel = 0, p = 0;
+  const clamp01 = (v) => Math.max(0, Math.min(1, v));
+  const render = (pp) => {
+    p = pp;
+    const f = clamp01(pp / 0.35);
+    flap.style.transform = `rotateX(${f * 180}deg)`;
+    flap.style.zIndex = f > 0.5 ? 0 : 3;
+    seal.style.opacity = String(1 - f * 2);
+    const c = clamp01((pp - 0.18) / 0.82);
+    card.style.transform = `translateY(${-c * 120}%)`;
+  };
+  S.renderEnv = render;
+  const begin = (y) => {
+    if (S.opened) return;
+    startY = y; lastY = y; lastT = performance.now(); vel = 0;
+    env.classList.add('drag');
+  };
+  const move = (y) => {
+    if (startY === null) return;
+    const now = performance.now();
+    vel = 0.7 * vel + 0.3 * ((lastY - y) / Math.max(1, now - lastT));
+    lastY = y; lastT = now;
+    render(clamp01((startY - y) / (env.offsetHeight * 1.4)));
+  };
+  const finish = () => {
+    if (startY === null) return;
+    const moved = startY - lastY;
+    startY = null;
+    env.classList.remove('drag');
+    if (p > 0.4 || (vel > 0.5 && p > 0.06)) open();
+    else {
+      render(0);
+      if (Math.abs(moved) < 10) nudge();
+    }
+  };
+  scr.addEventListener('pointerdown', (e) => { begin(e.clientY); });
+  scr.addEventListener('pointermove', (e) => { move(e.clientY); });
+  // iPhone で音を鳴らすため、指の場合は touchend で開ける
+  scr.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') finish(); });
+  scr.addEventListener('touchmove', (e) => { if (e.touches[0]) move(e.touches[0].clientY); e.preventDefault(); }, { passive: false });
+  scr.addEventListener('touchend', () => finish());
+  scr.addEventListener('pointercancel', () => { if (startY !== null) { startY = null; env.classList.remove('drag'); render(0); } });
+}
+
+function nudge() {
+  const h = $('#hint');
+  h.classList.remove('bump');
+  void h.offsetWidth;
+  h.classList.add('bump');
+}
 
 function setupSound() {
   const b = $('#sound');
@@ -150,8 +203,12 @@ async function open() {
     setupSound();
   }
   showHint('');
-  $('#envelope').classList.add('open');
-  await wait(params.has('auto') ? 0 : 1900);
+  const env = $('#envelope');
+  if (S.renderEnv) S.renderEnv(1);
+  env.classList.add('fly');
+  env.querySelector('.card').style.transform = 'translateY(-480%) rotate(-4deg) scale(1.15)';
+  setTimeout(() => $('#envWrap').classList.add('fly'), 200);
+  await wait(params.has('auto') ? 0 : 1000);
   $('#envScreen').classList.add('gone');
   playIntro(parseFloat(params.get('seek')) || 0);
 }

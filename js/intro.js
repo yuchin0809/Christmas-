@@ -16,7 +16,7 @@ const T = {
   flash: 2.7, text: [3.6, 7.8], pass1: [6.6, 12.0], descend: [11.4, 14.6],
   win: 12.3, roof: 14.0, spark: [14.3, 16.5], star: 16.5, orbit: 16.9, gift: 18.4,
   fw: 21.6, big: [23.6, 24.2], shake: [24.8, 25.8], open: 26.0, title: 26.1, name: 27.1,
-  hang: 26.7, end: [31.0, 32.0],
+  hang: 26.7, end: [31.0, 32.0], grow: [13.5, 14.5], search: 21.4, lantern: 17.2,
 };
 const DURATION = 32;
 
@@ -118,6 +118,7 @@ export class ChristmasScene {
     this.rayImg = makeRays(14, 0.06);
     this.beamImg = makeBeams();
     this.darkGlow = makeGlow('5,8,30');
+    this.searchImg = [makeSearch('255,236,180'), makeSearch('255,140,210'), makeSearch('140,220,255')];
     this.auroraCv = document.createElement('canvas');
     this.auroraCv.width = 64;
     this.auroraCv.height = 72;
@@ -286,7 +287,9 @@ export class ChristmasScene {
       [25.3, 0.66, 0.13, 'ring', ['blue', 'white']], [26.4, 0.2, 0.12, 'heart', ['red', 'pink']],
       [26.9, 0.8, 0.12, 'peony', ['gold', 'red']], [27.5, 0.5, 0.06, 'star', ['white', 'gold']],
       [28.1, 0.26, 0.2, 'willow', ['gold']], [28.7, 0.74, 0.18, 'peony', ['pink', 'white']],
-      [29.4, 0.42, 0.1, 'ring', ['green', 'gold']], [30.1, 0.62, 0.08, 'heart', ['red', 'gold']],
+      [29.3, 0.15, 0.18, 'peony', ['gold', 'white']], [29.35, 0.85, 0.16, 'peony', ['red', 'gold']],
+      [29.42, 0.5, 0.1, 'ring', ['white', 'gold']], [29.5, 0.3, 0.27, 'star', ['pink', 'white']],
+      [29.55, 0.7, 0.27, 'heart', ['red', 'pink']], [29.95, 0.24, 0.08, 'willow', ['gold']], [30.0, 0.76, 0.08, 'willow', ['gold']],
     ];
     this.fireworks = fw.map(([t, x, y, shape, cols]) => ({
       t, x: x * W, y: y * H, shape, parts: makeParts(R, Math.round((shape === 'peony' ? 64 : 56) * pm), shape, cols),
@@ -317,6 +320,18 @@ export class ChristmasScene {
       : [[0.06, 0.16, 0], [0.16, 0.09, 1], [0.28, 0.05, 2], [0.72, 0.06, 3], [0.84, 0.1, 0], [0.94, 0.17, 1]];
     this.hanging = hang.map(([x, l, c], i) => ({ x: x * W, L: l * H, r: (15 + R() * 6) * U, c: ornCols[c], t: T.hang + i * 0.2, ph: R() * TAU }));
 
+    this.warp = [];
+    for (let i = 0; i < Math.round(170 * pm); i++) this.warp.push({ a: R() * TAU, z0: R(), sp: 0.5 + R() * 0.9, gold: R() < 0.35 });
+    this.lanterns = [];
+    for (let i = 0; i < 16; i++) this.lanterns.push({ x: R() * W, delay: R() * 9, vy: (14 + R() * 14) * U, sway: (6 + R() * 10) * U, ph: R() * TAU, s: 1.1 + R() * 0.8 });
+    this.glitter = [];
+    for (let i = 0; i < Math.round(80 * pm); i++) this.glitter.push({ x0: R() * W, delay: R() * 4.5, vy: (30 + R() * 40) * U, sway: (6 + R() * 14) * U, ph: R() * TAU, f: 1 + R() * 2, c: R() < 0.7 ? 'gold' : 'white', s: (4 + R() * 5) * U });
+    this.confCannon = [];
+    for (let i = 0; i < Math.round(90 * pm); i++) {
+      const side = i % 2;
+      const a = (side ? -2.09 : -1.05) + (R() * 2 - 1) * 0.28, sp = 0.75 + R() * 0.55;
+      this.confCannon.push({ ox: side ? W + 10 : -10, oy: H + 10, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ci: i % CONFETTI.length, w: (5 + R() * 5) * U, h: (3 + R() * 3) * U, ph: R() * TAU, spin: 2 + R() * 6, flip: 4 + R() * 8, sway: (6 + R() * 16) * U });
+    }
     this.titleSparks = [];
     for (let i = 0; i < 10; i++) this.titleSparks.push({ x: R() * 2 - 1, y: R() * 2 - 1, ph: R() * TAU, s: 0.6 + R() * 0.8 });
 
@@ -487,7 +502,7 @@ export class ChristmasScene {
     ctx.fillRect(-W * 0.1, -H * 0.1, W * 1.2, H * 1.2);
 
     this.drawStars(-cam * H * 0.18, 1);
-    this.drawAurora(t, seg(t, T.flash, T.flash + 2.5) * lerp(1, 0.65, cam), -cam * H * 0.12);
+    this.drawAurora(t, seg(t, T.flash, T.flash + 2.5) * lerp(1, 0.65, cam) * (1 + 0.8 * seg(t, T.open, T.open + 1)), -cam * H * 0.12);
     for (const [s0, x0, y0] of [[3.3, 0.1, 0.1], [4.2, 0.5, 0.05], [4.9, 0.2, 0.22], [5.6, 0.62, 0.12], [8.6, 0.05, 0.16], [9.5, 0.4, 0.04], [15.4, 0.7, 0.06], [20.6, 0.1, 0.1]]) {
       this.drawShootingStar(t, s0, x0, y0);
     }
@@ -510,10 +525,16 @@ export class ChristmasScene {
     this.drawBigGift(t);
     this.drawTrail();
     this.drawConfetti(t);
+    this.drawGlitter(t);
     this.drawHanging(t);
     const bk = seg(t, 21, 24);
     if (bk > 0) this.drawBokeh(bk * 0.8);
     this.drawFinale(t);
+    // レンズフレア
+    const fo = 1 - seg(t, T.end[0], T.end[0] + 0.8);
+    this.flare(mx, my, 0.35 * seg(t, T.flash, T.flash + 2) * (1 - cam));
+    if (t > T.star) this.flare(this.cx, this.gy - this.Th, (1.1 * Math.exp(-1.2 * (t - T.star)) + 0.12) * fo * (t > T.open ? 0.4 : 1));
+    if (t > T.open) this.flare(this.big.x, this.big.yb - this.big.h * 0.78, (1.3 * Math.exp(-1.5 * (t - T.open)) + 0.3) * fo);
     ctx.restore();
 
     ctx.drawImage(this.vignette, 0, 0, W, H);
@@ -545,6 +566,7 @@ export class ChristmasScene {
       }
       this.burst(this.flashParts, cx, cy, tau, maxD * 0.85, 2.1, 30 * U, 16 * U, 2.2);
     }
+    if (t > T.flash && t < T.flash + 1.8) this.drawWarp(t - T.flash);
     // 星の点灯フラッシュ
     if (t > T.star && t < T.star + 0.7) {
       ctx.fillStyle = `rgba(255,240,200,${0.4 * (1 - seg(t, T.star, T.star + 0.7))})`;
@@ -1152,6 +1174,8 @@ export class ChristmasScene {
 
     ctx.save();
     ctx.translate(0, off);
+    this.drawSearch(t);
+    this.drawLanterns(t);
     this.blit('village', 0);
     for (const h of this.housesFront) this.drawHouseDyn(h, t, gy);
 
@@ -1163,8 +1187,17 @@ export class ChristmasScene {
       ctx.globalCompositeOperation = 'source-over';
     }
     if (off < 1) this.drawOrbit(t, 'back');
-    this.blit('tree', 0);
-    this.drawTreeDyn(t);
+    const gs = this.mode === 'intro' ? easeOutBack(seg(t, T.grow[0], T.grow[1])) : 1;
+    if (gs > 0.002) {
+      ctx.save();
+      ctx.translate(this.cx, gy);
+      ctx.scale(gs, gs);
+      ctx.translate(-this.cx, -gy);
+      this.blit('tree', 0);
+      this.drawTreeDyn(t);
+      ctx.restore();
+    }
+    if (this.mode === 'intro') this.drawSwirl(t, gs);
     this.drawGifts(t, false);
     this.drawSnowman(t);
 
@@ -1697,15 +1730,17 @@ export class ChristmasScene {
     if (open) this.burst(this.boxParts, B.x, boxTop, to, H * 0.8, 2.6, 0.55 * H, 15 * U, 1.6);
   }
 
-  confettiPos(c, t, burst) {
-    if (burst) {
-      const tau = t - T.open;
+  confettiPos(c, t, kind) {
+    if (kind !== 'rain') {
+      const tau = t - T.open - (kind === 'cannon' ? 0.05 : 0);
       if (tau < 0 || tau > 6) return null;
       const B = this.big, H = this.H;
       const sp = (1 - Math.exp(-1.8 * tau)) / 1.8;
       const vt = 0.14 * H, kd = 1.4;
       const fall = vt * tau - (vt / kd) * (1 - Math.exp(-kd * tau));
-      return { x: B.x + c.vx * H * 1.1 * sp + Math.sin(tau * 3 + c.ph) * c.sway * clamp(tau), y: B.yb - B.h + c.vy * H * 1.1 * sp + fall, tau };
+      const ox = kind === 'cannon' ? c.ox : B.x, oy = kind === 'cannon' ? c.oy : B.yb - B.h;
+      const k = kind === 'cannon' ? 1.5 : 1.1;
+      return { x: ox + c.vx * H * k * sp + Math.sin(tau * 3 + c.ph) * c.sway * clamp(tau), y: oy + c.vy * H * k * sp + fall, tau };
     }
     const tau = t - T.open - 0.4 - c.delay;
     if (tau < 0) return null;
@@ -1730,8 +1765,9 @@ export class ChristmasScene {
       path.lineTo(p.x + -hw * ca - hh * sa, p.y + -hw * sa + hh * ca);
       path.closePath();
     };
-    for (const c of this.confBurst) { const p = this.confettiPos(c, t, true); if (p) add(c, p); }
-    for (const c of this.confRain) { const p = this.confettiPos(c, t, false); if (p) add(c, p); }
+    for (const c of this.confBurst) { const p = this.confettiPos(c, t, 'box'); if (p) add(c, p); }
+    for (const c of this.confCannon) { const p = this.confettiPos(c, t, 'cannon'); if (p) add(c, p); }
+    for (const c of this.confRain) { const p = this.confettiPos(c, t, 'rain'); if (p) add(c, p); }
     CONFETTI.forEach((col, i) => { ctx.fillStyle = col; ctx.fill(paths[i]); });
   }
 
@@ -1852,6 +1888,12 @@ export class ChristmasScene {
       this.emit(x + (Math.random() - 0.5) * tw * sc, y + (Math.random() - 0.5) * fs * 0.5 * sc, 3, 4 * U);
     }
 
+    if (t > T.title + 0.9 && t < T.title + 2.1) {
+      const pr = seg(t, T.title + 0.9, T.title + 2.1);
+      ctx.strokeStyle = `rgba(255,225,150,${(1 - pr) * 0.8})`;
+      ctx.lineWidth = 6 * U * (1 - pr) + 1;
+      ctx.beginPath(); ctx.ellipse(x, ty, easeOut(pr) * W * 0.85, easeOut(pr) * W * 0.4, 0, 0, TAU); ctx.stroke();
+    }
     // 名前（1文字ずつポン）
     const p2 = seg(t, T.name, T.name + 2);
     if (p2 > 0) {
@@ -1889,6 +1931,124 @@ export class ChristmasScene {
         cx += widths[i];
       });
     }
+  }
+
+  drawWarp(tau) {
+    const { ctx, W, H, U } = this;
+    const cx = W / 2, cy = H * 0.45, D = Math.max(W, H) * 0.85;
+    const A = Math.pow(1 - tau / 1.8, 1.5);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.2 * U;
+    for (const gold of [false, true]) {
+      ctx.strokeStyle = gold ? `rgba(255,210,120,${0.85 * A})` : `rgba(215,232,255,${0.85 * A})`;
+      ctx.beginPath();
+      for (const s of this.warp) {
+        if (s.gold !== gold) continue;
+        const z = (s.z0 + tau * s.sp) % 1;
+        const r = Math.pow(z, 2.2) * D + 10 * U;
+        const len = (6 + z * z * 120) * U;
+        const c = Math.cos(s.a), sn = Math.sin(s.a);
+        ctx.moveTo(cx + c * r, cy + sn * r);
+        ctx.lineTo(cx + c * (r + len), cy + sn * (r + len));
+      }
+      ctx.stroke();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  drawSearch(t) {
+    if (this.mode !== 'intro') return;
+    const a0 = seg(t, T.search, T.search + 1.5) * (1 - seg(t, T.end[0], T.end[0] + 0.8));
+    if (a0 <= 0) return;
+    const { ctx, W, H, U } = this;
+    const L = H * 1.05, wB = L * 0.34;
+    ctx.globalCompositeOperation = 'lighter';
+    (this.q < 1 ? [0.18, 0.82] : [0.1, 0.36, 0.64, 0.9]).forEach((px, i) => {
+      ctx.save();
+      ctx.translate(px * W, this.gy - 10 * U);
+      ctx.rotate(Math.sin(this.clock * 0.9 + i * 1.9) * 0.5 + (i < 2 ? 0.12 : -0.12));
+      ctx.globalAlpha = 0.3 * a0;
+      ctx.drawImage(this.searchImg[i % 3], -wB / 2, -L, wB, L);
+      ctx.restore();
+    });
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  drawLanterns(t) {
+    if (this.mode !== 'intro' || t < T.lantern) return;
+    const { ctx, U } = this;
+    for (const l of this.lanterns) {
+      const tau = t - T.lantern - l.delay;
+      if (tau < 0) continue;
+      const y = this.gy - 12 * U - tau * l.vy;
+      if (y < -30 * U) continue;
+      const x = l.x + Math.sin(tau * 0.8 + l.ph) * l.sway;
+      const a = clamp(tau) * (0.8 + 0.2 * Math.sin(tau * 9 + l.ph));
+      ctx.globalCompositeOperation = 'lighter';
+      this.glow('warm', x, y, 36 * U * l.s, 0.6 * a);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = a;
+      const w = 7 * U * l.s, h = 10 * U * l.s;
+      ctx.fillStyle = '#ff9f43';
+      ctx.beginPath(); ctx.moveTo(x - w * 0.4, y - h / 2); ctx.lineTo(x + w * 0.4, y - h / 2); ctx.lineTo(x + w / 2, y + h / 2); ctx.lineTo(x - w / 2, y + h / 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff1c1';
+      ctx.fillRect(x - w * 0.3, y + h * 0.15, w * 0.6, h * 0.3);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  drawSwirl(t, gs) {
+    const tau = t - T.grow[0];
+    const dur = T.grow[1] - T.grow[0] + 0.8;
+    if (tau < 0 || tau > dur) return;
+    const { ctx, U } = this;
+    const A = Math.sin((tau / dur) * Math.PI);
+    ctx.globalCompositeOperation = 'lighter';
+    const n = Math.round(54 * (this.q < 1 ? 0.6 : 1));
+    for (let i = 0; i < n; i++) {
+      const u = (i / n + tau * 0.7) % 1;
+      const ang = u * TAU * 3 + tau * 5 + i;
+      const y = this.gy - u * this.Th * Math.max(gs, 0.3);
+      const r = this.Th * 0.45 * (1 - u * 0.7) * Math.max(gs, 0.3) + 6 * U;
+      const front = Math.cos(ang);
+      this.glow(i % 3 === 0 ? 'white' : i % 3 === 1 ? 'gold' : 'green', this.cx + Math.sin(ang) * r, y, (10 + 6 * front) * U, A * (0.55 + 0.45 * front));
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (tau < dur * 0.7) this.emit(this.cx + (Math.random() - 0.5) * this.Th * 0.6, this.gy - Math.random() * this.Th * gs, 2, 8 * U);
+  }
+
+  drawGlitter(t) {
+    if (this.mode !== 'intro' || t < T.open) return;
+    const { ctx, U, H } = this;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const g of this.glitter) {
+      const tau = t - T.open - g.delay;
+      if (tau < 0) continue;
+      const y = -10 * U + tau * g.vy;
+      if (y > H + 10) continue;
+      this.glow(g.c, g.x0 + Math.sin(tau * g.f + g.ph) * g.sway, y, g.s * 2, 0.5 + 0.5 * Math.sin(tau * 12 + g.ph));
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  flare(x, y, I) {
+    if (I <= 0.01) return;
+    const { ctx, W, H, U } = this;
+    const dx = W / 2 - x, dy = H / 2 - y;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.min(1, 0.55 * I);
+    ctx.drawImage(this.sprites.white, x - W * 0.6, y - 3 * U, W * 1.2, 6 * U);
+    ctx.globalAlpha = Math.min(1, 0.3 * I);
+    ctx.drawImage(this.sprites.blue, x - W * 0.45, y - 12 * U, W * 0.9, 24 * U);
+    for (const [k, c, sz] of [[0.35, 'blue', 40], [0.6, 'pink', 22], [0.85, 'gold', 60], [1.15, 'green', 30], [1.45, 'blue', 90], [1.8, 'pink', 46]]) {
+      this.glow(c, x + dx * k, y + dy * k, sz * U, Math.min(0.5, 0.22 * I));
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   drawAmbient() {
@@ -1946,6 +2106,19 @@ function makeRays(n, w) {
   for (let i = 0; i < n; i++) {
     g.rotate(TAU / n);
     g.beginPath(); g.moveTo(0, 0); g.lineTo(256, -256 * w); g.lineTo(256, 256 * w); g.closePath(); g.fill();
+  }
+  return c;
+}
+function makeSearch(rgb) {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 512;
+  const g = c.getContext('2d');
+  for (const [w0, w1, a] of [[10, 128, 0.35], [7, 84, 0.5], [4, 44, 0.7]]) {
+    const gr = g.createLinearGradient(0, 512, 0, 0);
+    gr.addColorStop(0, `rgba(${rgb},${a})`);
+    gr.addColorStop(1, `rgba(${rgb},0)`);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(64 - w0 / 2, 512); g.lineTo(64 + w0 / 2, 512); g.lineTo(64 + w1 / 2, 0); g.lineTo(64 - w1 / 2, 0); g.closePath(); g.fill();
   }
   return c;
 }

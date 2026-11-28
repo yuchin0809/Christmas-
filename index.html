@@ -31,7 +31,10 @@
   #envScreen {
     position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 34px; padding: 16px; z-index: 5; transition: opacity .9s ease, transform .9s ease;
+    touch-action: none;
   }
+  .env-wrap { transition: transform .9s cubic-bezier(.5,0,.75,0), opacity .8s ease .1s; }
+  .env-wrap.fly { transform: translateY(75vh) rotate(5deg); opacity: 0; }
   #envScreen.gone { opacity: 0; transform: scale(1.25); pointer-events: none; }
   .env-title {
     font-family: "Great Vibes", cursive; font-size: clamp(40px, 12vw, 64px); color: var(--gold);
@@ -50,7 +53,7 @@
     position: absolute; left: 6%; right: 6%; top: 8%; height: 84%; border-radius: 6px;
     background: linear-gradient(180deg, #fffdf6, #f4ead2); display: flex; align-items: center; justify-content: center;
     font-family: "Great Vibes", cursive; color: var(--red); font-size: clamp(26px, 8vw, 40px);
-    transition: transform 1s cubic-bezier(.2,.8,.2,1) .55s; z-index: 1;
+    transition: transform .45s cubic-bezier(.2,.9,.3,1.25); z-index: 1;
     box-shadow: 0 0 0 3px #fff inset, 0 0 0 5px rgba(200,144,42,.5) inset;
   }
   .envelope .front {
@@ -65,8 +68,11 @@
   }
   .envelope .flap {
     position: absolute; left: 0; right: 0; top: 0; height: 60%; z-index: 3; transform-origin: 50% 0;
-    transition: transform .8s cubic-bezier(.6,0,.3,1), z-index 0s .4s;
+    transition: transform .45s cubic-bezier(.2,.9,.3,1.1);
   }
+  .envelope.drag .card, .envelope.drag .flap { transition: none; }
+  .envelope.fly .card { transition: transform 1s cubic-bezier(.4,0,.2,1); }
+  .envelope.fly .flap { transition: transform .3s ease; }
   .envelope .flap::before {
     content: ""; position: absolute; inset: 0;
     background: linear-gradient(180deg, #d42340, #a3132a);
@@ -79,10 +85,15 @@
     box-shadow: 0 4px 10px rgba(0,0,0,.4), 0 0 0 3px rgba(156,106,20,.5) inset; transition: opacity .3s;
   }
   .envelope .seal svg { width: 58%; height: 58%; }
-  .envelope.open .seal { opacity: 0; }
-  .envelope.open .flap { transform: rotateX(180deg); z-index: 0; }
-  .envelope.open .card { transform: translateY(-62%); z-index: 4; transition-delay: .7s; }
-  .envelope.open { animation: none; opacity: 1; }
+  .envelope.drag, .envelope.fly { animation: fadeUp 0s forwards; opacity: 1; }
+  .swipe { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .chevs { position: relative; width: 24px; height: 36px; }
+  .chevs i { position: absolute; left: 5px; width: 14px; height: 14px; border-left: 3px solid var(--gold); border-top: 3px solid var(--gold); transform: rotate(45deg); opacity: 0; animation: chev 1.6s infinite; }
+  .chevs i:nth-child(2) { animation-delay: .25s; }
+  .chevs i:nth-child(3) { animation-delay: .5s; }
+  .hint.bump { animation: bump .6s ease; }
+  @keyframes chev { 0% { top: 26px; opacity: 0; } 40% { opacity: 1; } 100% { top: 0; opacity: 0; } }
+  @keyframes bump { 0%,100% { transform: none; } 30% { transform: translateY(-12px); } 60% { transform: translateY(2px); } }
   .hint { min-height: 28px; font-size: 15px; letter-spacing: .12em; color: #ffeec8; display: flex; align-items: center; gap: 10px; opacity: .92; }
   .hint.pulse { animation: pulse 1.8s ease-in-out infinite; }
   .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid rgba(255,238,200,.25); border-top-color: var(--gold); animation: spin 1s linear infinite; }
@@ -178,7 +189,8 @@
 
 <div id="envScreen">
   <p class="env-title">Merry Christmas</p>
-  <div class="envelope" id="envelope" role="button" aria-label="封筒を開ける">
+  <div class="env-wrap" id="envWrap">
+  <div class="envelope" id="envelope" aria-label="封筒（上にスライドして開ける）">
     <div class="back"></div>
     <div class="card">Merry Christmas</div>
     <div class="front"><span class="to" id="envTo"></span></div>
@@ -187,6 +199,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="#7a4d08" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17M12 2l-2 2.5M12 2l2 2.5M12 22l-2-2.5M12 22l2-2.5M3.3 7l3.1.4M3.3 7l1.2 2.9M20.7 17l-3.1-.4M20.7 17l-1.2-2.9M20.7 7l-3.1.4M20.7 7l-1.2 2.9M3.3 17l3.1-.4M3.3 17l1.2-2.9"/></svg>
       </div>
     </div>
+  </div>
   </div>
   <div class="hint" id="hint"><span class="spinner"></span><span>準備中…</span></div>
 </div>
