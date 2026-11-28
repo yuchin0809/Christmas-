@@ -409,6 +409,11 @@ export class Christmas3D {
     this.build();
     this.setupComposer();
     this.makeOverlay();
+    if (new URLSearchParams(location.search).has('debug')) {
+      this.dbg = document.createElement('div');
+      this.dbg.style.cssText = 'position:fixed;left:6px;top:calc(6px + env(safe-area-inset-top));z-index:99;font:12px monospace;color:#0f0;background:rgba(0,0,0,.6);padding:4px 6px;border-radius:6px;pointer-events:none';
+      document.body.appendChild(this.dbg);
+    }
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this._loop = this._loop.bind(this);
@@ -426,28 +431,54 @@ export class Christmas3D {
     for (let i = 0; i < 40; i++) { this.parts.spawn(0, 8, 0, 0, 0, 0, 0.2, COLORS.gold, 0.1); this.textParts.spawn(0, 8, 0, 0, 0, 0, 0.2, COLORS.gold, 0.1); }
     this.parts.update(0.01, 0); this.textParts.update(0.01, 0);
     const c = this.camera;
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    const flush = () => { try { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); } catch (e) { /* 無視 */ } };
+    // 読み込み画面の後ろで、本当に表示した状態で準備する
+    this.cv.style.transition = 'none';
+    this.cv.style.opacity = '1';
     c.position.set(0, 4.6, 17); c.lookAt(0, 4.8, 0); c.updateMatrixWorld();
     onP(0.05);
     try {
+      const rt = this.composer.renderTarget1;
+      this.renderer.setRenderTarget(rt);
       if (this.renderer.compileAsync) await this.renderer.compileAsync(this.scene, c);
       else this.renderer.compile(this.scene, c);
-    } catch (e) { console.warn(e); }
-    onP(0.45);
+      this.renderer.setRenderTarget(null);
+    } catch (e) { console.warn(e); this.renderer.setRenderTarget(null); }
+    onP(0.35);
     const views = [
-      [[0, 4.6, 17], [0, 4.8, 0]], [[0, 6, 22], [0, 28, -60]], [[0, 7, 22], [0, 8, 0]], [[6, 5.6, 15], [0, 5.6, 0]], [[0, 4, 15], [0, 3.4, 4]],
+      [[0, 4.6, 17], [0, 4.8, 0]], [[0, 6, 22], [0, 28, -60]], [[0, 6.6, 20.5], [0, 29, -60]], [[0, 7, 22], [0, 8, 0]],
+      [[6, 5.6, 15], [0, 5.6, 0]], [[0, 4, 15], [0, 3.4, 4]], [[-8, 6, 10], [0, 4, 0]], [[8, 6, 10], [0, 4, 0]],
     ];
     for (let i = 0; i < views.length; i++) {
       const [p, l] = views[i];
       c.position.set(p[0], p[1], p[2]); c.lookAt(l[0], l[1], l[2]); c.updateMatrixWorld();
-      this.composer.render(1 / 60);
-      await nextFrame();
-      onP(0.45 + (0.55 * (i + 1)) / views.length);
+      if (i === 1) {
+        // 爆発の瞬間と同じ状態も一度描いておく
+        this.focus = new V3(0, 9.1, 10.4);
+        this.flashSparks(200);
+        this.flash(this.focus, 30, 0.6, [2.5, 2.2, 1.6]);
+        this.parts.update(0.02, 0);
+        for (const f of this.flashes) { f.s.visible = true; f.s.scale.setScalar(10); }
+      }
+      for (let k = 0; k < 2; k++) {
+        this.composer.render(1 / 60);
+        flush();
+        await nextFrame();
+      }
+      onP(0.35 + (0.65 * (i + 1)) / views.length);
     }
     shown.forEach((o, i) => { o.visible = saved[i]; });
     this.conf.count = 0;
     this.textBack.material.opacity = 0;
     this.parts.clear(); this.textParts.clear();
+    for (const f of this.flashes) { f.s.visible = false; f.t0 = -99; }
+    this.renderer.setRenderTarget(null);
     this.renderer.clear();
+    this.cv.style.opacity = '0';
+    await nextFrame();
+    this.cv.style.transition = '';
     onP(1);
   }
 
@@ -1139,6 +1170,7 @@ export class Christmas3D {
     this.fired = new Set();
     this.skipAt = null;
     this.ended = false;
+    this.maxDt = 0;
     this.t0 = performance.now() - offset * 1000;
     this.last = performance.now();
     this.t = offset;
@@ -1163,8 +1195,8 @@ export class Christmas3D {
     this.last = now;
     this.t = (now - this.t0) / 1000;
     this.avgDt = this.avgDt * 0.92 + dt * 0.08;
-    if (this.q > 0.4 && (this.t < T.flash - 0.6 || this.t > T.flash + 3)) {
-      this.slowFor = this.avgDt > 0.03 ? this.slowFor + dt : Math.max(0, this.slowFor - dt);
+    if (this.q > 0.4 && this.t > 6) {
+      this.slowFor = this.avgDt > 0.042 ? this.slowFor + dt : Math.max(0, this.slowFor - dt);
       if (this.slowFor > 1.6) {
         this.q = this.q === 1 ? 0.6 : 0.4;
         this.slowFor = -3;
@@ -1172,8 +1204,13 @@ export class Christmas3D {
         this.resize();
       }
     }
+    if (dt > (this.maxDt || 0) && this.t > 0.3) { this.maxDt = dt; this.maxAt = this.t; }
     this.update(this.t, dt);
     this.composer.render(dt);
+    if (this.dbg && (!this.dbgNext || now > this.dbgNext)) {
+      this.dbgNext = now + 400;
+      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)}`;
+    }
     const endAt = this.skipAt !== null ? this.skipAt + 0.8 : this.duration;
     if (this.t >= endAt && !this.ended) {
       this.ended = true;
