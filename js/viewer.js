@@ -6,6 +6,11 @@ const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
 const scene = new ChristmasScene($('#scene'));
 window.__scene = scene;
+// 3D演出（読み込めない端末では2Dの演出を使う）
+let s3d = null;
+const s3dReady = params.has('2d') ? Promise.resolve() : import('./intro3d.js')
+  .then((m) => { s3d = new m.Christmas3D($('#scene3d'), $('#ovl')); window.__s3d = s3d; })
+  .catch((e) => { console.warn('3D unavailable', e); s3d = null; });
 
 const ICON_ON = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
 const ICON_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m23 9-6 6M17 9l6 6"/></svg>';
@@ -123,7 +128,7 @@ function showError(msg) {
   const to = S.data?.to || '';
   $('#envTo').textContent = to ? `${to}へ` : 'あなたへ';
   scene.setName(to);
-  const [audio] = await Promise.all([prepareAudio(res.musicUrl, S.cfg.musicStart), loadFonts(to)]);
+  const [audio] = await Promise.all([prepareAudio(res.musicUrl, S.cfg.musicStart), loadFonts(to), Promise.race([s3dReady, wait(9000)])]);
   S.audio = audio;
   showHint('<div class="swipe"><div class="chevs"><i></i><i></i><i></i></div><span>上にスライドして開けてね</span></div>');
   setupSwipe();
@@ -215,12 +220,18 @@ async function open() {
 
 function playIntro(offset = 0) {
   const skip = $('#skip');
-  scene.start(offset);
-  const st = setTimeout(() => { if (scene.mode === 'intro') skip.classList.add('show'); }, 2500);
-  skip.onclick = () => { skip.classList.remove('show'); scene.skip(); };
-  scene.onEnd = () => {
+  const eng = s3d || scene;
+  if (s3d) {
+    s3d.setName(S.data?.to || '');
+    scene.paused = true;
+  }
+  eng.start(offset);
+  const st = setTimeout(() => { if (eng.mode === 'intro') skip.classList.add('show'); }, 2500);
+  skip.onclick = () => { skip.classList.remove('show'); eng.skip(); };
+  eng.onEnd = () => {
     clearTimeout(st);
     skip.classList.remove('show');
+    scene.paused = false;
     startMemories();
   };
 }

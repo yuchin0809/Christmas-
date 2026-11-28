@@ -386,6 +386,7 @@ export class ChristmasScene {
 
   // ---------- メインループ ----------
   _loop(now) {
+    if (this.paused) { this.last = now; requestAnimationFrame(this._loop); return; }
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     this.clock += dt;
