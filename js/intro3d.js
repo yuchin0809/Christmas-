@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const V3 = THREE.Vector3;
@@ -524,6 +525,12 @@ export class Christmas3D {
     const rt = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: new URLSearchParams(location.search).has('nomsaa') ? 0 : 4 });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    // 計算できない値（NaN）を取りのぞく。これがないとiPhoneで画面全体が真っ黒になる
+    this.composer.addPass(new ShaderPass({
+      uniforms: { tDiffuse: { value: null } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+      fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c = texture2D(tDiffuse, vUv); bvec4 bad = notEqual(c, c); c = min(max(c, vec4(0.0)), vec4(60.0)); if (any(bad)) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = c; }',
+    }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.62, 0.45, 1.0);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
@@ -855,6 +862,7 @@ export class Christmas3D {
     this.textBack = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.glow, color: 0x02030c, transparent: true, opacity: 0, depthWrite: false }));
     this.world.add(this.textBack);
     this.buildDeco(R);
+    this.fixNormals();
     // 最初の真っ黒な時間に、裏で全部描いておくための黒い幕
     this.curtain = new THREE.Mesh(new THREE.SphereGeometry(30, 16, 12), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.BackSide, fog: false, depthWrite: true }));
     this.curtain.renderOrder = -10;
@@ -862,6 +870,30 @@ export class Christmas3D {
     S.add(this.curtain);
     // 「Ho Ho Ho!」用
     this.tmpV = new V3();
+  }
+
+  // 面の向き（法線）のデータに壊れた値があれば直す（iPhoneでの点線・真っ黒の原因）
+  fixNormals() {
+    let fixed = 0;
+    this.scene.traverse((o) => {
+      const n = o.geometry && o.geometry.attributes && o.geometry.attributes.normal;
+      if (!n || o.userData.normalsFixed) return;
+      for (let i = 0; i < n.count; i++) {
+        const x = n.getX(i), y = n.getY(i), z = n.getZ(i);
+        const l = Math.hypot(x, y, z);
+        if (!Number.isFinite(l) || l < 1e-5) {
+          const py = o.geometry.attributes.position.getY(i);
+          n.setXYZ(i, 0, py >= 0 ? 1 : -1, 0);
+          fixed++;
+          (this.fixedTypes = this.fixedTypes || new Set()).add(o.geometry.type + (o.parent && o.parent.parent ? '' : ''));
+        } else if (Math.abs(l - 1) > 1e-3) {
+          n.setXYZ(i, x / l, y / l, z / l);
+        }
+      }
+      n.needsUpdate = true;
+      o.userData.normalsFixed = true;
+    });
+    this.normalsFixed = fixed;
   }
 
   buildTree(R) {
@@ -1342,7 +1374,7 @@ export class Christmas3D {
     if (this.dbg && (!this.dbgNext || now > this.dbgNext)) {
       this.dbgNext = now + 400;
       const inf = this.renderer.info;
-      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0} px=${this.blackCheck ?? '-'} 修復=${this.diag || '-'}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
+      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0} px=${this.blackCheck ?? '-'} 修復=${this.diag || '-'} 法線修正=${this.normalsFixed}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
     }
     const endAt = this.skipAt !== null ? this.skipAt + 0.8 : this.duration;
     if (this.t >= endAt && !this.ended) {
