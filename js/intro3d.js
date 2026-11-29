@@ -602,7 +602,8 @@ export class Christmas3D {
       fragmentShader: 'varying float vA; uniform float uAlpha; void main(){ float d = length(gl_PointCoord-0.5); float a = 1.0 - smoothstep(0.0,0.5,d); a = a*a; gl_FragColor = vec4(vec3(1.0,0.97,0.9)*a*vA*1.6*uAlpha, 1.0); }',
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
     });
-    this.sky.add(new THREE.Points(sg, this.starMat));
+    this.starPoints = new THREE.Points(sg, this.starMat);
+    this.sky.add(this.starPoints);
     // 月
     const mpos = this.moonDir.clone().multiplyScalar(400);
     const moonMat = new THREE.MeshBasicMaterial({ map: this.tex.moon, color: new THREE.Color(1.15, 1.1, 1.0), fog: false, toneMapped: false });
@@ -630,7 +631,9 @@ export class Christmas3D {
         side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false,
       });
       this.auroraMats.push(am);
-      this.sky.add(new THREE.Mesh(geo, am));
+      const amesh = new THREE.Mesh(geo, am);
+      (this.auroraMeshes = this.auroraMeshes || []).push(amesh);
+      this.sky.add(amesh);
     }
 
     // 地面
@@ -664,7 +667,8 @@ export class Christmas3D {
       fragmentShader: 'varying float vA; void main(){ vec2 p = gl_PointCoord-0.5; float c = max(0.0, 1.0-abs(p.x)*12.0)*max(0.0,1.0-abs(p.y)*2.2) + max(0.0,1.0-abs(p.y)*12.0)*max(0.0,1.0-abs(p.x)*2.2); gl_FragColor = vec4(vec3(2.0)*c*vA, 1.0); }',
       blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
     });
-    this.village.add(new THREE.Points(glg, this.glintMat));
+    this.glintPoints = new THREE.Points(glg, this.glintMat);
+    this.village.add(this.glintPoints);
 
     // 森（遠くのモミの木）
     const coneG = new THREE.ConeGeometry(1, 1, 8);
@@ -833,6 +837,7 @@ export class Christmas3D {
     const snow = new THREE.Points(sng, this.snowMat);
     snow.frustumCulled = false;
     S.add(snow);
+    this.snowPoints = snow;
 
     // 紙吹雪
     const nc = 420;
@@ -993,6 +998,7 @@ export class Christmas3D {
       c.position.set(Math.sin(a) * 4.6, 0.1, Math.cos(a) * 4.6);
       c.rotation.set(Math.cos(a) * -0.45, 0, Math.sin(a) * 0.45);
       this.upMats.push(m);
+      (this.upCones = this.upCones || []).push(c);
       this.village.add(c);
     }
     this.groundGlow = mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshBasicMaterial({ map: this.tex.glow, color: 0x000000, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }), 0, 0.06, 0);
@@ -1187,7 +1193,9 @@ export class Christmas3D {
     this.skipAt = null;
     this.ended = false;
     this.maxDt = 0;
-    this.checked = offset > T.flash + 1;
+    // 前回見つけた犯人の部品は、最初から消しておく
+    if (this.diag) { this.kill = new Set(this.diag.split(',')); this.diagDone = true; } else { this.kill = null; this.diagDone = false; }
+    this.nextCheck = 0;
     this.lastFrameAt = 0;
     this.t0 = performance.now() - offset * 1000;
     this.last = performance.now();
@@ -1205,6 +1213,79 @@ export class Christmas3D {
     if (!this.running) { this.running = true; requestAnimationFrame(this._loop); }
   }
   skip() { if (this.mode === 'intro' && this.skipAt === null) this.skipAt = this.t; }
+
+  // 画面の明るさ（真っ黒かどうか）を調べる
+  brightness() {
+    const gl = this.renderer.getContext();
+    const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+    const px = new Uint8Array(4);
+    let maxv = 0;
+    for (const [fx, fy] of [[0.5, 0.5], [0.2, 0.7], [0.8, 0.7], [0.5, 0.85], [0.3, 0.3], [0.7, 0.3], [0.5, 0.15], [0.1, 0.5]]) {
+      gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      maxv = Math.max(maxv, px[0], px[1], px[2]);
+    }
+    return maxv;
+  }
+
+  // 消して試す部品の一覧
+  killList() {
+    return [
+      ['bloom', () => { this.bloom.enabled = false; }, () => { this.bloom.enabled = this.q >= 0.5; }],
+      ['aurora', () => this.auroraMeshes.forEach((m) => { m.visible = false; }), () => this.auroraMeshes.forEach((m) => { m.visible = true; })],
+      ['parts', () => { this.parts.points.visible = false; }, () => { this.parts.points.visible = true; }],
+      ['text', () => { this.textParts.points.visible = false; }, () => { this.textParts.points.visible = true; }],
+      ['deco', () => { this.deco.visible = false; this.flakes.forEach((f) => { f.visible = false; }); }, () => { this.deco.visible = true; this.flakes.forEach((f) => { f.visible = true; }); }],
+      ['uplight', () => this.upCones.forEach((c) => { c.visible = false; }), () => this.upCones.forEach((c) => { c.visible = true; })],
+      ['search', () => this.searchlights.forEach((c) => { c.visible = false; }), () => {}],
+      ['flash', () => { this.flashes.forEach((f) => { f.s.visible = false; }); this.ring.visible = false; this.coreGlow.visible = false; }, () => {}],
+      ['snow', () => { this.snowPoints.visible = false; }, () => { this.snowPoints.visible = true; }],
+      ['stars', () => { this.starPoints.visible = false; }, () => { this.starPoints.visible = true; }],
+      ['glint', () => { this.glintPoints.visible = false; }, () => { this.glintPoints.visible = true; }],
+      ['moon', () => { this.moon.visible = false; this.moonGlow.visible = false; }, () => {}],
+      ['lights', () => { this.treeLight.intensity = 0; this.fwLight.intensity = 0; this.boxLight.intensity = 0; }, () => {}],
+      ['sky', () => { this.skySphere.visible = false; }, () => {}],
+      ['lanterns', () => this.lanterns.forEach((l) => { l.g.visible = false; }), () => {}],
+      ['tree', () => { this.tree.visible = false; }, () => {}],
+      ['village', () => { this.village.visible = false; }, () => { this.village.visible = true; }],
+    ];
+  }
+
+  applyKills() {
+    if (!this.kill || !this.kill.size) return;
+    for (const [name, off] of this.killList()) if (this.kill.has(name)) off();
+  }
+
+  // 真っ黒になったら、部品を1つずつ消して犯人を探す
+  diagnose() {
+    if (this.diagDone) return;
+    this.diagDone = true;
+    const list = this.killList();
+    this.kill = new Set();
+    let found = -1;
+    for (let i = 0; i < list.length; i++) {
+      this.kill.add(list[i][0]);
+      this.applyKills();
+      this.composer.render(1 / 60);
+      if (this.brightness() >= 6) { found = i; break; }
+    }
+    if (found < 0) { this.kill.clear(); this.fail('black'); return; }
+    // 関係なかった部品は元に戻す
+    for (let j = 0; j < found; j++) {
+      const [name, , on] = list[j];
+      this.kill.delete(name);
+      on();
+      this.applyKills();
+      this.composer.render(1 / 60);
+      if (this.brightness() < 6) { this.kill.add(name); this.applyKills(); }
+    }
+    this.diag = [...this.kill].join(',');
+    console.warn('3D修復:', this.diag);
+    const d = document.createElement('div');
+    d.textContent = `3D修復：${this.diag}`;
+    d.style.cssText = 'position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:40;font:11px sans-serif;color:rgba(255,255,255,.65);pointer-events:none';
+    document.body.appendChild(d);
+    this.diagEl = d;
+  }
 
   // 3Dがうまく動かないときは2Dに切り替える
   fail(reason) {
@@ -1251,25 +1332,17 @@ export class Christmas3D {
     }
     this.lastFrameAt = performance.now();
     // 本当に描けているか確認（爆発のあと、空が見えているはずの時間に）
-    if (!this.checked && this.t > T.flash + 1.2 && this.t < T.flash + 6) {
-      this.checked = true;
+    if (!this.diagDone && this.t > T.flash + 1.2 && this.t < T.end[0] && this.t > (this.nextCheck || 0)) {
+      this.nextCheck = this.t + 1.5;
       try {
-        const gl = this.renderer.getContext();
-        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
-        const px = new Uint8Array(4);
-        let maxv = 0;
-        for (const [fx, fy] of [[0.5, 0.5], [0.2, 0.7], [0.8, 0.7], [0.5, 0.85], [0.3, 0.3], [0.7, 0.3], [0.5, 0.15], [0.1, 0.5]]) {
-          gl.readPixels(Math.floor(w * fx), Math.floor(h * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
-          maxv = Math.max(maxv, px[0], px[1], px[2]);
-        }
-        this.blackCheck = maxv;
-        if (maxv < 6) this.fail('black');
+        this.blackCheck = this.brightness();
+        if (this.blackCheck < 6) this.diagnose();
       } catch (e) { console.warn(e); }
     }
     if (this.dbg && (!this.dbgNext || now > this.dbgNext)) {
       this.dbgNext = now + 400;
       const inf = this.renderer.info;
-      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0} px=${this.blackCheck ?? '-'}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
+      this.dbg.textContent = `t=${this.t.toFixed(1)} fps=${(1 / this.avgDt).toFixed(0)} q=${this.q} 最長=${((this.maxDt || 0) * 1000).toFixed(0)}ms@${(this.maxAt || 0).toFixed(1)}s pr=${this.renderer.getPixelRatio().toFixed(2)} prog=${inf.programs ? inf.programs.length : '-'} tex=${inf.memory.textures} lost=${this.lost ? 1 : 0} px=${this.blackCheck ?? '-'} 修復=${this.diag || '-'}` + (this.lastErr ? `\nエラー(${this.errCount}): ${this.lastErr}` : '');
     }
     const endAt = this.skipAt !== null ? this.skipAt + 0.8 : this.duration;
     if (this.t >= endAt && !this.ended) {
@@ -1662,6 +1735,7 @@ export class Christmas3D {
 
     P.update(dt, t);
     this.textParts.update(dt, t);
+    this.applyKills();
   }
 
   ringStart(pos, dur, size, col) {

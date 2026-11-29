@@ -640,28 +640,42 @@ export class ChristmasScene {
   drawAurora(t, alpha, dy) {
     if (alpha <= 0) return;
     const { ctx, W, H } = this;
-    // 小さいキャンバスに描いて拡大（なめらか＆軽い）
-    const c = this.auroraCv, g = c.getContext('2d');
-    const w = c.width, h = c.height, F = h / 0.62;
-    g.globalCompositeOperation = 'source-over';
-    g.globalAlpha = 1;
-    g.clearRect(0, 0, w, h);
-    g.globalCompositeOperation = 'lighter';
+    // 台形をつないで描く（どのブラウザでも段差が出ない）
+    const cols = ['80,255,170', '70,200,255', '200,110,255'];
+    const N = this.q < 1 ? 90 : 160;
+    const x0 = -W * 0.05, x1 = W * 1.05;
+    ctx.globalCompositeOperation = 'lighter';
     for (let b = 0; b < 3; b++) {
-      const strip = this.aurora[b];
-      for (let x = 0; x < w; x++) {
-        const u = x / w;
-        const y = (0.24 + b * 0.06 + Math.sin(u * 4.2 + t * 0.35 + b * 2) * 0.05 + Math.sin(u * 9.7 - t * 0.6 + b) * 0.015) * F;
-        const hh = (0.16 + 0.08 * Math.sin(u * 3.1 + t * 0.5 + b * 1.7)) * F;
-        const a = (0.35 + 0.3 * Math.sin(u * 6 + t * 1.1 + b * 3)) * (b === 2 ? 0.7 : 1);
-        if (a <= 0.01) continue;
-        g.globalAlpha = a;
-        g.drawImage(strip, x - 0.5, y - hh, 2, hh);
+      const c = cols[b];
+      const base = (u) => H * (0.24 + b * 0.06 + Math.sin(u * 4.2 + t * 0.35 + b * 2) * 0.05 + Math.sin(u * 9.7 - t * 0.6 + b) * 0.015) + dy;
+      const hgt = (u) => H * (0.16 + 0.08 * Math.sin(u * 3.1 + t * 0.5 + b * 1.7));
+      const amp = (u) => (0.35 + 0.3 * Math.sin(u * 6 + t * 1.1 + b * 3)) * (b === 2 ? 0.7 : 1);
+      let pu = 0, pb = base(0), ph = hgt(0), pa = amp(0);
+      for (let i = 1; i <= N; i++) {
+        const u = i / N;
+        const nb = base(u), nh = hgt(u), na = amp(u);
+        const xa = x0 + (x1 - x0) * pu, xb = x0 + (x1 - x0) * u;
+        const a = (pa + na) / 2;
+        if (a > 0.01) {
+          const yb = (pb + nb) / 2, yt = yb - (ph + nh) / 2;
+          const g = ctx.createLinearGradient(0, yt, 0, yb + 4);
+          g.addColorStop(0, `rgba(${c},0)`);
+          g.addColorStop(0.55, `rgba(${c},0.28)`);
+          g.addColorStop(0.88, `rgba(${c},0.85)`);
+          g.addColorStop(1, `rgba(${c},0)`);
+          ctx.globalAlpha = alpha * a;
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.moveTo(xa, pb - ph);
+          ctx.lineTo(xb, nb - nh);
+          ctx.lineTo(xb, nb + 4);
+          ctx.lineTo(xa, pb + 4);
+          ctx.closePath();
+          ctx.fill();
+        }
+        pu = u; pb = nb; ph = nh; pa = na;
       }
     }
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(c, -W * 0.05, dy - H * 0.04, W * 1.1, H * 0.66);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
   }

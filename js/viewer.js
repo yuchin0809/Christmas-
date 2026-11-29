@@ -1,6 +1,6 @@
 // QR を読み取った人が見るページ
-import { b64urlDecode, importKey, decryptBytes, decryptJSON, wait } from './common.js?v=20261128b';
-import { ChristmasScene } from './intro.js?v=20261128b';
+import { b64urlDecode, importKey, decryptBytes, decryptJSON, wait } from './common.js?v=20261129a';
+import { ChristmasScene } from './intro.js?v=20261129a';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -60,7 +60,7 @@ async function load3D() {
   if (params.has('2d')) { doneAll(); return; }
   try {
     await fetchProgress('js/vendor/three.module.min.js', (v) => PR.set('three', v * 0.95));
-    const m = await import('./intro3d.js?v=20261128b');
+    const m = await import('./intro3d.js?v=20261129a');
     PR.set('three', 1);
     await new Promise((r) => requestAnimationFrame(r));
     s3d = new m.Christmas3D($('#scene3d'), $('#ovl'));
