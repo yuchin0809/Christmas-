@@ -787,7 +787,7 @@ export class Christmas3D {
       const m = new THREE.ShaderMaterial({
         uniforms: { uColor: { value: new THREE.Color(c) }, uAlpha: { value: 0 } },
         vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = position.y/50.0; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-        fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN, vV)), 1.6); float a = pow(1.0-vH, 1.8)*e*uAlpha; gl_FragColor = vec4(uColor*a*0.5, 1.0); }',
+        fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN, vV)), 1.6); float a = pow(clamp(1.0-vH,0.0,1.0), 1.8)*e*uAlpha; gl_FragColor = vec4(uColor*a*0.5, 1.0); }',
         blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
       });
       const cone = new THREE.Mesh(sgeo, m);
@@ -1023,7 +1023,7 @@ export class Christmas3D {
       const m = new THREE.ShaderMaterial({
         uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uAlpha: { value: 0 } },
         vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = position.y/12.0; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-        fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN,vV)),1.6); float a = pow(1.0-vH,1.6)*e*uAlpha; gl_FragColor = vec4(uColor*a, 1.0); }',
+        fragmentShader: 'uniform vec3 uColor; uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN,vV)),1.6); float a = pow(clamp(1.0-vH,0.0,1.0),1.6)*e*uAlpha; gl_FragColor = vec4(uColor*a, 1.0); }',
         blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
       });
       const c = new THREE.Mesh(ug, m);
@@ -1170,7 +1170,7 @@ export class Christmas3D {
       const m = new THREE.ShaderMaterial({
         uniforms: { uAlpha: { value: 0 } },
         vertexShader: 'varying float vH; varying vec3 vN; varying vec3 vV; void main(){ vH = position.y/14.0; vN = normalize(normalMatrix*normal); vec4 mv = modelViewMatrix*vec4(position,1.0); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }',
-        fragmentShader: 'uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN,vV)),1.5); float a = pow(1.0-vH,1.5)*e*uAlpha; gl_FragColor = vec4(vec3(2.2,1.8,1.0)*a, 1.0); }',
+        fragmentShader: 'uniform float uAlpha; varying float vH; varying vec3 vN; varying vec3 vV; void main(){ float e = pow(abs(dot(vN,vV)),1.5); float a = pow(clamp(1.0-vH,0.0,1.0),1.5)*e*uAlpha; gl_FragColor = vec4(vec3(2.2,1.8,1.0)*a, 1.0); }',
         blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, side: THREE.DoubleSide,
       });
       const b = new THREE.Mesh(bg, m);
