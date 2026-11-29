@@ -237,6 +237,7 @@ function setupSwipe() {
   S.renderEnv = render;
   const begin = (y) => {
     if (S.opened) return;
+    primeAudio();
     startY = y; lastY = y; lastT = performance.now(); vel = 0;
     env.classList.add('drag');
   };
@@ -278,9 +279,48 @@ function setupSound() {
   const b = $('#sound');
   if (!S.audio) return;
   b.classList.remove('hidden');
-  const render = () => { b.innerHTML = S.audio.muted ? ICON_OFF : ICON_ON; };
+  const render = () => { b.innerHTML = S.audio.muted || S.audio.paused ? ICON_OFF : ICON_ON; };
+  if (!S.soundEv) { S.soundEv = true; for (const ev of ['play', 'pause', 'volumechange']) S.audio.addEventListener(ev, render); }
   render();
-  b.onclick = (e) => { e.stopPropagation(); S.audio.muted = !S.audio.muted; if (!S.audio.muted && S.audio.paused) S.audio.play().catch(() => {}); render(); };
+  b.onclick = (e) => {
+    e.stopPropagation();
+    if (S.audio.paused) { S.audio.muted = false; S.audio.play().catch(() => {}); const t = $('#tapSound'); if (t) t.remove(); }
+    else S.audio.muted = !S.audio.muted;
+    S.userMuted = S.audio.muted;
+    render();
+  };
+}
+
+// iPhoneは「タップ」でしか音を鳴らし始められないので、指がふれた瞬間に音を消して再生しておく
+function primeAudio() {
+  if (!S.audio || S.primed) return;
+  S.primed = true;
+  try {
+    S.audio.muted = true;
+    const pr = S.audio.play();
+    if (pr && pr.catch) pr.catch(() => { S.primed = false; });
+  } catch { S.primed = false; }
+}
+
+// それでも鳴らなかったときは、タップで音楽をつけるボタンを出す
+function showTapForSound() {
+  if (!S.audio || !S.audio.paused || $('#tapSound')) return;
+  const b = document.createElement('button');
+  b.id = 'tapSound';
+  b.className = 'pill';
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#3a2400" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>タップで音楽をつける';
+  b.style.cssText = 'position:fixed;left:50%;top:calc(14px + env(safe-area-inset-top));transform:translateX(-50%);z-index:45;animation:pulse 1.6s ease-in-out infinite';
+  document.body.appendChild(b);
+  const go = () => {
+    if (!S.audio) return;
+    S.audio.muted = false;
+    S.userMuted = false;
+    const pr = S.audio.play();
+    const done = () => { b.remove(); document.removeEventListener('click', go, true); document.removeEventListener('touchend', go, true); setupSound(); };
+    if (pr && pr.then) pr.then(done, () => {}); else done();
+  };
+  document.addEventListener('click', go, true);
+  document.addEventListener('touchend', go, true);
 }
 
 async function open() {
@@ -288,8 +328,11 @@ async function open() {
   S.opened = true;
   if (S.audio) {
     try { S.audio.currentTime = S.cfg.musicStart || 0; } catch {}
-    S.audio.play().catch(() => {});
+    S.audio.muted = false;
+    const pr = S.audio.play();
+    if (pr && pr.catch) pr.catch(() => showTapForSound());
     setupSound();
+    setTimeout(() => { if (S.audio && S.audio.paused && !S.userMuted) showTapForSound(); }, 900);
   }
   showHint('');
   const env = $('#envelope');
