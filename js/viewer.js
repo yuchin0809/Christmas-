@@ -335,36 +335,10 @@ function playIntro(offset = 0) {
   };
 }
 
-// ---------- 思い出のスライド ----------
-const M = { slides: [], i: 0, timer: null, remain: 0, started: 0, holdT: null, paused: false };
-
-function buildSlides() {
-  const d = S.data;
-  const list = [];
-  if (d) {
-    list.push({ type: 'opening', text: d.opening || '' });
-    for (const s of d.slides || []) {
-      if (!s.img && !(s.text || '').trim()) continue;
-      list.push({ type: s.img ? 'photo' : 'text', text: s.text || '', img: s.img });
-    }
-  }
-  list.push({ type: 'ending', text: d?.ending || '' });
-  return list;
-}
-
-function charLen(t) { return Array.from(t || '').length; }
-
-function durationOf(s) {
-  const n = charLen(s.text);
-  if (s.type === 'opening') return Math.min(12000, 4200 + n * 90);
-  if (s.type === 'photo') return Math.min(16000, 5200 + n * 110);
-  if (s.type === 'text') return Math.min(16000, 3800 + n * 120);
-  return 0;
-}
-
+// ---------- 思い出（縦にスクロール） ----------
 function typed(el, text, delay = 0) {
   const chars = Array.from(text || '');
-  const step = Math.min(0.055, 2.6 / Math.max(1, chars.length));
+  const step = Math.min(0.045, 2.4 / Math.max(1, chars.length));
   chars.forEach((c, i) => {
     if (c === '\n') { el.appendChild(document.createElement('br')); return; }
     const sp = document.createElement('span');
@@ -374,142 +348,85 @@ function typed(el, text, delay = 0) {
   });
 }
 
+let memObserver = null;
+
 function startMemories() {
-  M.slides = buildSlides();
-  M.i = 0;
   const mem = $('#mem');
+  mem.innerHTML = '';
+  mem.scrollTop = 0;
+  const d = S.data;
+  const add = (cls, html) => {
+    const sec = document.createElement('section');
+    sec.className = `m-sec ${cls}`;
+    sec.innerHTML = html;
+    mem.appendChild(sec);
+    return sec;
+  };
+  if (d) {
+    const hero = add('m-hero', '<div class="deco">✦ ✦ ✦</div><h1 class="to"></h1><p class="msg"></p><div class="scroll-hint"><div class="chevs"><i></i><i></i><i></i></div><span>下にスクロールしてね</span></div>');
+    hero.querySelector('.to').textContent = `${d.to || ''}へ`;
+    typed(hero.querySelector('.msg'), d.opening || '', 0.6);
+    let n = 0;
+    (d.slides || []).forEach((s, i) => {
+      if (!s.img && !(s.text || '').trim()) return;
+      n++;
+      const sep = document.createElement('div');
+      sep.className = 'm-sep';
+      sep.textContent = '❄ ✦ ❄';
+      mem.appendChild(sep);
+      if (s.img) {
+        const tilt = ((i % 2 ? 1 : -1) * (1 + Math.random() * 1.8)).toFixed(2);
+        const sec = add('m-photo', `<div class="m-num">No.${n}</div><div class="polaroid" style="--tilt:${tilt}deg;--from:${i % 2 ? 70 : -70}px"><div class="ph"><span class="spinner"></span></div></div><p class="msg"></p>`);
+        typed(sec.querySelector('.msg'), s.text || '', 0.7);
+        loadPhoto(sec.querySelector('.ph'), s.img);
+      } else {
+        const sec = add('m-text', `<div class="m-num">No.${n}</div><div class="note"><p class="msg"></p></div>`);
+        typed(sec.querySelector('.msg'), s.text || '', 0.5);
+      }
+    });
+  }
+  const end = add('m-end', '<div class="end-title">Merry Christmas</div><p class="msg"></p><p class="from"></p><div class="btns"><button class="pill" id="again">もう一度見る</button><button class="pill ghost" id="toTop">思い出の最初へ</button></div>');
+  typed(end.querySelector('.msg'), d?.ending || '', 1.0);
+  const from = S.cfg.from || d?.from || '';
+  end.querySelector('.from').textContent = from ? `from ${from}` : '';
+  end.querySelector('#again').onclick = replayAll;
+  end.querySelector('#toTop').onclick = () => mem.scrollTo({ top: 0, behavior: 'smooth' });
+  // 画面に入ったら表示する
+  if (memObserver) memObserver.disconnect();
+  memObserver = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) e.target.classList.add('in');
+  }, { root: mem, threshold: 0.3 });
+  mem.querySelectorAll('.m-sec').forEach((s) => memObserver.observe(s));
   mem.classList.remove('hidden');
   requestAnimationFrame(() => mem.classList.add('show'));
-  const bars = $('#bars');
-  bars.innerHTML = '';
-  M.slides.forEach(() => { const b = document.createElement('div'); b.className = 'bar'; b.innerHTML = '<i></i>'; bars.appendChild(b); });
-  bars.style.display = M.slides.length > 1 ? '' : 'none';
-  show(0);
 }
 
-function setBars() {
-  const bars = $('#bars').children;
-  for (let k = 0; k < bars.length; k++) {
-    bars[k].className = 'bar' + (k < M.i ? ' done' : k === M.i && M.slides[k].type !== 'ending' ? ' cur' : k === M.i ? ' done' : '');
-  }
+async function loadPhoto(ph, name) {
+  let url = null;
+  try { url = await S.photos[name]; } catch {}
+  ph.innerHTML = '';
+  if (!url) return;
+  const img = new Image();
+  img.src = url;
+  try { await img.decode(); } catch {}
+  const ar = Math.max(0.72, Math.min(1.4, (img.naturalWidth || 1) / (img.naturalHeight || 1)));
+  ph.style.setProperty('--ar', ar.toFixed(3));
+  ph.appendChild(img);
+  ph.parentElement.onclick = () => {
+    const z = $('#zoom');
+    z.querySelector('img').src = url;
+    z.classList.add('on');
+  };
 }
 
-async function show(i) {
-  clearTimeout(M.timer);
-  M.i = i;
-  M.paused = false;
-  const mem = $('#mem');
-  mem.classList.remove('paused');
-  const s = M.slides[i];
-  mem.classList.toggle('ending', s.type === 'ending');
-  const stage = $('#stage');
-  for (const old of stage.children) { old.classList.add('leave'); setTimeout(() => old.remove(), 700); }
-  const el = document.createElement('div');
-  el.className = `slide slide-${s.type}`;
-  const dur = durationOf(s);
-  const bg = $('#bgphoto');
-
-  if (s.type === 'opening') {
-    el.innerHTML = '<div class="deco">✦ ✦ ✦</div><h1 class="to"></h1><p class="msg"></p>';
-    el.querySelector('.to').textContent = `${S.data.to || ''}へ`;
-    typed(el.querySelector('.msg'), s.text, 0.9);
-    bg.classList.remove('show');
-  } else if (s.type === 'photo') {
-    const tilt = (Math.random() * 5 - 2.5).toFixed(2);
-    el.innerHTML = `<div class="polaroid" style="--tilt:${tilt}deg"><div class="ph"><span class="spinner"></span></div></div><p class="msg"></p>`;
-    typed(el.querySelector('.msg'), s.text, 0.8);
-  } else if (s.type === 'text') {
-    el.innerHTML = '<div class="note"><p class="msg"></p></div>';
-    typed(el.querySelector('.msg'), s.text, 0.5);
-    bg.classList.remove('show');
-  } else {
-    el.innerHTML = '<div class="end-title">Merry Christmas</div><p class="msg"></p><p class="from"></p><div class="btns"><button class="pill" id="again">もう一度見る</button><button class="pill ghost" id="againMem">思い出だけ見る</button></div>';
-    typed(el.querySelector('.msg'), s.text, 1.0);
-    const from = S.cfg.from || S.data?.from || '';
-    el.querySelector('.from').textContent = from ? `from ${from}` : '';
-    el.querySelector('#again').onclick = replayAll;
-    el.querySelector('#againMem').onclick = () => show(0);
-    bg.classList.remove('show');
-  }
-  stage.appendChild(el);
-  setBars();
-
-  if (s.type === 'photo') {
-    const ph = el.querySelector('.ph');
-    let url = null;
-    try { url = await S.photos[s.img]; } catch {}
-    if (M.i !== i) return;
-    if (url) {
-      const img = new Image();
-      img.src = url;
-      try { await img.decode(); } catch {}
-      if (M.i !== i) return;
-      const ar = Math.max(0.75, Math.min(1.34, (img.naturalWidth || 1) / (img.naturalHeight || 1)));
-      ph.style.setProperty('--ar', ar.toFixed(3));
-      ph.style.setProperty('--dur', `${dur + 1500}ms`);
-      ph.style.setProperty('--kx', `${(Math.random() * 6 - 3).toFixed(1)}%`);
-      ph.style.setProperty('--ky', `${(Math.random() * 6 - 3).toFixed(1)}%`);
-      ph.innerHTML = '';
-      ph.appendChild(img);
-      bg.style.backgroundImage = `url("${url}")`;
-      bg.classList.add('show');
-    } else {
-      ph.innerHTML = '';
-    }
-  }
-  if (dur > 0) {
-    const bar = $('#bars').children[i];
-    bar.style.setProperty('--d', `${dur}ms`);
-    // アニメーションをリセット
-    const fill = bar.firstElementChild;
-    fill.style.animation = 'none';
-    void fill.offsetWidth;
-    fill.style.animation = '';
-    M.remain = dur;
-    M.started = performance.now();
-    M.timer = setTimeout(next, dur);
-  }
-}
-
-function next() { if (M.i < M.slides.length - 1) show(M.i + 1); }
-function prev() { show(Math.max(0, M.i - 1)); }
-
-function pause() {
-  if (M.paused || !M.remain) return;
-  M.paused = true;
-  clearTimeout(M.timer);
-  M.remain -= performance.now() - M.started;
-  $('#mem').classList.add('paused');
-}
-function resume() {
-  if (!M.paused) return;
-  M.paused = false;
-  $('#mem').classList.remove('paused');
-  M.started = performance.now();
-  M.timer = setTimeout(next, Math.max(200, M.remain));
-}
-
-for (const [id, fn] of [['#tapPrev', prev], ['#tapNext', next]]) {
-  const z = $(id);
-  let down = 0;
-  z.addEventListener('pointerdown', () => { down = performance.now(); M.holdT = setTimeout(pause, 260); });
-  z.addEventListener('pointerup', () => {
-    clearTimeout(M.holdT);
-    if (performance.now() - down < 260) fn();
-    else resume();
-  });
-  z.addEventListener('pointercancel', () => { clearTimeout(M.holdT); resume(); });
-  z.addEventListener('contextmenu', (e) => e.preventDefault());
-}
+$('#zoom').addEventListener('click', () => $('#zoom').classList.remove('on'));
 
 function replayAll() {
-  clearTimeout(M.timer);
   const mem = $('#mem');
   mem.classList.remove('show');
   setTimeout(() => {
     mem.classList.add('hidden');
-    $('#stage').innerHTML = '';
-    $('#bgphoto').classList.remove('show');
+    mem.innerHTML = '';
     playIntro(0);
   }, 900);
 }
