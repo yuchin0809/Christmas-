@@ -194,14 +194,72 @@ function renderHome() {
 }
 
 $('#btnMusic').onclick = () => $('#fileMusic').click();
-$('#fileMusic').onchange = (e) => {
+// 大きい曲は、見る人の読み込みが速くなるように軽くする（モノラル・32kHz）
+async function compressAudio(file) {
+  const buf = await file.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ac = new AC();
+  const audio = await new Promise((res, rej) => {
+    const p = ac.decodeAudioData(buf, res, rej);
+    if (p && p.then) p.then(res, rej);
+  });
+  try { ac.close(); } catch {}
+  const rate = 32000;
+  const sec = Math.min(audio.duration, 600);
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const off = new OAC(1, Math.ceil(sec * rate), rate);
+  const src = off.createBufferSource();
+  src.buffer = audio;
+  src.connect(off.destination);
+  src.start(0);
+  const out = await new Promise((res, rej) => {
+    off.oncomplete = (e) => res(e.renderedBuffer);
+    const p = off.startRendering();
+    if (p && p.then) p.then(res, rej);
+  });
+  const data = out.getChannelData(0);
+  // 音量を整える（割れないように）
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const gain = peak > 0 ? Math.min(1.0 / peak, 1.5) * 0.98 : 1;
+  const wav = new DataView(new ArrayBuffer(44 + data.length * 2));
+  const w = (o, str) => { for (let i = 0; i < str.length; i++) wav.setUint8(o + i, str.charCodeAt(i)); };
+  w(0, 'RIFF'); wav.setUint32(4, 36 + data.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+  wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+  wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true); wav.setUint16(32, 2, true); wav.setUint16(34, 16, true);
+  w(36, 'data'); wav.setUint32(40, data.length * 2, true);
+  for (let i = 0; i < data.length; i++) {
+    const v = Math.max(-1, Math.min(1, data[i] * gain));
+    wav.setInt16(44 + i * 2, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+  }
+  return new Blob([wav.buffer], { type: 'audio/wav' });
+}
+
+$('#fileMusic').onchange = async (e) => {
   const f = e.target.files[0];
   e.target.value = '';
   if (!f) return;
-  if (f.size > 25 * 1024 * 1024) { toast('ファイルが大きすぎます（25MBまで）'); return; }
-  pendingMusic = f;
+  const MB = 1024 * 1024;
+  if (f.size > 120 * MB) { toast('ファイルが大きすぎます（120MBまで）'); return; }
+  let file = f;
+  if (f.size > 15 * MB) {
+    busy('曲を軽くしています…（少し時間がかかります）');
+    try {
+      const blob = await compressAudio(f);
+      file = new File([blob], f.name.replace(/\.[^.]+$/, '') + '.wav', { type: 'audio/wav' });
+    } catch (err) {
+      console.error(err);
+      busy('');
+      toast('この曲ファイルは読み込めませんでした。mp3 か m4a で試してね');
+      return;
+    }
+    busy('');
+    if (file.size > 45 * MB) { toast('曲が長すぎます（10分くらいまで）'); return; }
+  }
+  pendingMusic = file;
   musicUrlCache = null;
-  $('#musicName').textContent = `${f.name}（未保存）`;
+  const sz = (file.size / MB).toFixed(1);
+  $('#musicName').textContent = `${f.name}（${sz}MB・未保存）`;
   toast('「設定を保存」を押すと保存されます');
 };
 
