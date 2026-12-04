@@ -147,7 +147,34 @@
     font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: clamp(40px, 14vw, 90px); color: #e2423f;
     letter-spacing: .05em; opacity: 0; transform: scale(1.4); transition: all .6s cubic-bezier(.2,1.4,.4,1); text-shadow: 0 0 24px rgba(226,66,63,.6);
   }
-  .pz-complete.on { opacity: 1; transform: none; }
+  .pz-complete.on { opacity: 1; transform: none; animation: glitch 1.2s steps(2) 1; }
+  .pz-toast {
+    position: absolute; left: 0; right: 0; top: 40%; z-index: 3; text-align: center; pointer-events: none;
+    font: 900 clamp(20px, 6.5vw, 36px) "Archivo", sans-serif; font-stretch: 68%; letter-spacing: .12em; color: #fff;
+    text-shadow: 2px 0 #ff2a2a, -2px 0 #2affea, 0 0 18px rgba(255,60,50,.8); opacity: 0;
+  }
+  .pz-toast small { display: block; font: 700 11px ui-monospace, Menlo, monospace; letter-spacing: .3em; color: #ff6a5a; text-shadow: none; margin-top: 4px; }
+  .pz-toast.on { animation: toastIn 1.3s ease forwards; }
+  .pz-flash { position: absolute; inset: 0; z-index: 4; background: #fff2ee; opacity: 0; pointer-events: none; }
+  .pz-flash.on { animation: pzFlash .9s ease-out forwards; }
+  @keyframes toastIn {
+    0% { opacity: 0; transform: translateX(-30px) skewX(-20deg); }
+    12% { opacity: 1; transform: translateX(8px) skewX(10deg); }
+    18% { transform: translateX(-4px) skewX(0); clip-path: inset(30% 0 40% 0); }
+    24% { clip-path: inset(0 0 0 0); transform: none; }
+    75% { opacity: 1; transform: none; }
+    100% { opacity: 0; transform: translateY(-14px); }
+  }
+  @keyframes pzFlash { 0% { opacity: .9; } 100% { opacity: 0; } }
+  @keyframes glitch {
+    0% { text-shadow: 6px 0 #2affea, -6px 0 #ff2a2a; clip-path: inset(0 0 60% 0); transform: translateX(-10px); }
+    20% { text-shadow: -5px 0 #2affea, 5px 0 #ff2a2a; clip-path: inset(40% 0 20% 0); transform: translateX(8px); }
+    40% { text-shadow: 3px 0 #2affea, -3px 0 #ff2a2a; clip-path: inset(10% 0 50% 0); transform: translateX(-4px); }
+    60% { clip-path: inset(0 0 0 0); transform: none; }
+    100% { text-shadow: 0 0 24px rgba(226,66,63,.6); }
+  }
+  .g-load-lines { width: min(86vw, 460px); min-height: 7.5em; font: 12px/1.7 ui-monospace, Menlo, monospace; color: #c9ccd2; text-align: left; white-space: pre-wrap; }
+  .g-load-lines b { color: #e2423f; }
   .gate-screen {
     position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
     padding: 24px 22px; text-align: center; color: #d9dbe0;
@@ -387,6 +414,14 @@
     <div class="pz-status" id="pzStatus">板をタップして、番号を選んでね（<b>0</b>/11）</div>
   </div>
   <div class="pz-complete" id="pzComplete">COMPLETE</div>
+  <div class="pz-toast" id="pzToast"></div>
+  <div class="pz-flash" id="pzFlash"></div>
+  <div class="gate-screen" id="gLoad">
+    <div class="g-head">LOADING</div>
+    <div class="g-load-lines" id="gLoadLines"></div>
+    <div class="g-bar"><i id="gLoadBar"></i></div>
+    <div class="g-pct" id="gLoadPct">0%</div>
+  </div>
   <div id="picker" class="hidden">
     <div class="pk-box">
       <div class="pk-letter" id="pkLetter">A</div>
@@ -462,6 +497,6 @@
 <button id="skip">スキップ ›</button>
 <button id="sound" class="hidden" aria-label="音のオン・オフ"></button>
 
-<script type="module" src="js/viewer.js?v=20261204c"></script>
+<script type="module" src="js/viewer.js?v=20261204d"></script>
 </body>
 </html>

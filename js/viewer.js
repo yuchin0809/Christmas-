@@ -194,11 +194,18 @@ const PASSWORD = 'YUVANT';
 async function runGate() {
   const gate = $('#gate');
   gate.classList.remove('hidden');
-  const stopRain = startCodeRain($('#codeBg'));
+  const rain = startCodeRain($('#codeBg'));
+  const stopRain = rain.stop;
+  $('#pzTop').style.visibility = 'hidden';
   try {
-    const m = await import('./puzzle3d.js?v=20261204c');
-    await buildPuzzle(m);
-  } catch (e) { console.warn('puzzle', e); }
+    // LOADING画面（パズルの準備をしながら）
+    const ld = loadingGate();
+    const m = await import('./puzzle3d.js?v=20261204d');
+    await ld;
+    showGate(null);
+    $('#pzTop').style.visibility = '';
+    await buildPuzzle(m, rain);
+  } catch (e) { console.warn('puzzle', e); showGate(null); }
   $('#pzTop').style.display = 'none';
   $('#pzCanvas').style.display = 'none';
   $('#pzComplete').style.display = 'none';
@@ -209,7 +216,32 @@ async function runGate() {
   setTimeout(() => { stopRain(); gate.remove(); }, 900);
 }
 
-function buildPuzzle(m) {
+async function loadingGate() {
+  showGate('gLoad');
+  const el = $('#gLoadLines');
+  const lines = [
+    '> BOOTING <b>YUVANT</b> SYSTEM ...',
+    '> LOADING CUBE MODULE ............ OK',
+    '> CALIBRATING 11 PARTS ........... OK',
+    '> SCANNING ALPHABET KEYS ......... OK',
+    '> <b>READY</b>',
+  ];
+  el.innerHTML = '';
+  const bar = animBar($('#gLoadBar'), $('#gLoadPct'), 2800);
+  for (const l of lines) { el.innerHTML += `${l}\n`; await wait(520); }
+  await bar;
+  await wait(300);
+}
+
+function showToast(main, sub) {
+  const t = $('#pzToast');
+  t.innerHTML = `${main}<small>${sub}</small>`;
+  t.classList.remove('on');
+  void t.offsetWidth;
+  t.classList.add('on');
+}
+
+function buildPuzzle(m, rain) {
   return new Promise((resolve) => {
     const pz = new m.BoxPuzzle($('#pzCanvas'));
     const tileBg = `url(${m.stoneCanvas(128, 31).toDataURL()})`;
@@ -260,13 +292,19 @@ function buildPuzzle(m) {
         current.el.classList.add('done');
         current = null;
         // 前のパーツがはまり終わってから次を置く
-        queue = queue.then(() => pz.place(n)).then(updateStatus);
+        const names = { 1: 'BOTTOM', 2: 'FRONT', 3: 'BACK', 4: 'LEFT', 5: 'RIGHT', 11: 'LID' };
+        const label = names[n] || `PLATE ${n - 5}`;
+        queue = queue.then(() => pz.place(n)).then(() => { updateStatus(); showToast(`${label} — LOCKED`, `PART ${String(n).padStart(2, '0')} / 11`); });
         await queue;
         if (pz.placedCount() === 11 && !finished) {
           finished = true;
+          pz.onBurst = () => {
+            $('#pzFlash').classList.add('on');
+            if (rain) rain.alert(2600);
+            $('#pzComplete').classList.add('on');
+          };
           await pz.complete();
-          $('#pzComplete').classList.add('on');
-          await wait(1600);
+          await wait(1200);
           pz.dispose();
           resolve();
         }
@@ -307,6 +345,7 @@ function startCodeRain(cv) {
     lines = [];
     for (let y = -10; y < H + 14; y += 14) lines.push(newLine(y));
   };
+  let alertUntil = 0;
   const newLine = (y) => {
     const r = Math.random();
     return { y, text: pick(templates)(), x: 6 + Math.random() * 40, col: r < 0.08 ? 'rgba(255,80,70,.75)' : r < 0.45 ? 'rgba(175,25,25,.42)' : 'rgba(200,205,215,.2)', speed: 1 };
@@ -319,10 +358,12 @@ function startCodeRain(cv) {
     last = now;
     ctx.clearRect(0, 0, W, H);
     ctx.font = '11px ui-monospace, Menlo, monospace';
-    const v = 420 * dt;
+    const alert = now < alertUntil;
+    const v = (alert ? 1300 : 420) * dt;
+    if (alert) { ctx.fillStyle = `rgba(120,0,0,${0.18 + 0.1 * Math.sin(now / 60)})`; ctx.fillRect(0, 0, W, H); }
     for (const l of lines) {
       l.y -= v;
-      ctx.fillStyle = l.col;
+      ctx.fillStyle = alert ? 'rgba(255,70,60,.8)' : l.col;
       ctx.fillText(l.text, l.x, l.y);
       if (W > 600) ctx.fillText(l.text, l.x + W / 2, l.y + 7);
     }
@@ -331,11 +372,14 @@ function startCodeRain(cv) {
     requestAnimationFrame(loop);
   };
   requestAnimationFrame(loop);
-  return () => { running = false; window.removeEventListener('resize', resize); };
+  return {
+    stop: () => { running = false; window.removeEventListener('resize', resize); },
+    alert: (ms) => { alertUntil = performance.now() + ms; },
+  };
 }
 
 function showGate(id) {
-  document.querySelectorAll('.gate-screen').forEach((el) => el.classList.toggle('on', el.id === id));
+  document.querySelectorAll('.gate-screen').forEach((el) => el.classList.toggle('on', !!id && el.id === id));
 }
 
 function animBar(bar, pct, ms) {

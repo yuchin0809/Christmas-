@@ -48,6 +48,45 @@ export function stoneCanvas(size = 512, seed = 77, base = '#8c8f92') {
   return c;
 }
 
+// 火花（光る粒）
+const SPARK_VS = `attribute float size; attribute vec3 color; varying vec3 vC; void main(){ vC = color; vec4 mv = modelViewMatrix*vec4(position,1.0); gl_PointSize = size * 300.0 / max(0.5, -mv.z); gl_Position = projectionMatrix*mv; }`;
+const SPARK_FS = `varying vec3 vC; void main(){ float d = length(gl_PointCoord-0.5); float a = 1.0 - smoothstep(0.0,0.5,d); float c = 1.0 - smoothstep(0.0,0.15,d); gl_FragColor = vec4(vC*(a*a*0.8 + c*1.4), 1.0); }`;
+class Sparks {
+  constructor(n) {
+    this.n = n; this.i = 0;
+    this.pos = new Float32Array(n * 3); this.col = new Float32Array(n * 3); this.size = new Float32Array(n);
+    this.vel = new Float32Array(n * 3); this.life = new Float32Array(n); this.max = new Float32Array(n); this.base = new Float32Array(n * 3); this.s0 = new Float32Array(n);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    this.points = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: SPARK_VS, fragmentShader: SPARK_FS, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    this.points.frustumCulled = false;
+  }
+  spawn(p, v, life, c, size) {
+    const i = this.i; this.i = (i + 1) % this.n;
+    this.pos.set([p.x, p.y, p.z], i * 3); this.vel.set([v.x, v.y, v.z], i * 3); this.base.set(c, i * 3);
+    this.life[i] = life; this.max[i] = life; this.s0[i] = size;
+  }
+  update(dt) {
+    for (let i = 0; i < this.n; i++) {
+      if (this.life[i] <= 0) { this.size[i] = 0; continue; }
+      this.life[i] -= dt;
+      const i3 = i * 3, d = Math.exp(-1.8 * dt);
+      this.vel[i3] *= d; this.vel[i3 + 1] = this.vel[i3 + 1] * d - 6 * dt; this.vel[i3 + 2] *= d;
+      this.pos[i3] += this.vel[i3] * dt; this.pos[i3 + 1] += this.vel[i3 + 1] * dt; this.pos[i3 + 2] += this.vel[i3 + 2] * dt;
+      if (this.pos[i3 + 1] < 0.02) { this.pos[i3 + 1] = 0.02; this.vel[i3 + 1] *= -0.35; }
+      const f = Math.max(0, this.life[i] / this.max[i]);
+      const fl = f < 0.4 ? (Math.random() < 0.5 ? 0.2 : 1.3) : 1;
+      this.col[i3] = this.base[i3] * f * fl; this.col[i3 + 1] = this.base[i3 + 1] * f * fl; this.col[i3 + 2] = this.base[i3 + 2] * f * fl;
+      this.size[i] = this.s0[i] * (0.4 + 0.6 * f);
+    }
+    const a = this.points.geometry.attributes;
+    a.position.needsUpdate = true; a.color.needsUpdate = true; a.size.needsUpdate = true;
+  }
+}
+const RED = [2.2, 0.35, 0.25], WHITE = [2.0, 1.8, 1.6], ORANGE = [2.2, 0.9, 0.3];
+
 // 番号ごとのパーツ（1〜11）
 const W = 3, T = 0.12, H = 3;
 export const PART_NAMES = { 1: '底', 2: '正面', 3: '背面', 4: '左', 5: '右', 6: '中の板', 7: '中の板', 8: '中の板', 9: '中の板', 10: '中の板', 11: 'フタ' };
@@ -159,11 +198,41 @@ export class BoxPuzzle {
     S.add(this.box);
     for (let n = 1; n <= 11; n++) {
       const sp = partSpec(n);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(...sp.size), sp.inner ? this.innerMat : this.stoneMat);
+      const geo = new THREE.BoxGeometry(...sp.size);
+      const m = new THREE.Mesh(geo, sp.inner ? this.innerMat : this.stoneMat);
       m.visible = false;
+      const glowMat = new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const glow = new THREE.Mesh(new THREE.BoxGeometry(sp.size[0] + 0.05, sp.size[1] + 0.05, sp.size[2] + 0.05), glowMat);
+      const edgeMat = new THREE.LineBasicMaterial({ color: 0xff6a50, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat);
+      m.add(glow, edges);
       this.box.add(m);
-      this.parts[n] = { m, sp };
+      this.parts[n] = { m, sp, glowMat, edgeMat, glowT: 99 };
     }
+    this.sparks = new Sparks(900);
+    S.add(this.sparks.points);
+    this.rings = [];
+    for (let i = 0; i < 4; i++) {
+      const rm = new THREE.MeshBasicMaterial({ color: 0xff4a3a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 96), rm);
+      r.rotation.x = -Math.PI / 2;
+      r.position.y = 0.03;
+      r.visible = false;
+      S.add(r);
+      this.rings.push({ r, t: 99, dur: 0.8, size: 4.5 });
+    }
+    const pc = document.createElement('canvas');
+    pc.width = 4; pc.height = 128;
+    const pg = pc.getContext('2d');
+    const pgr = pg.createLinearGradient(0, 0, 0, 128);
+    pgr.addColorStop(0, 'rgba(255,90,70,0)'); pgr.addColorStop(0.7, 'rgba(255,120,90,0.7)'); pgr.addColorStop(1, 'rgba(255,230,210,1)');
+    pg.fillStyle = pgr; pg.fillRect(0, 0, 4, 128);
+    this.pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 14, 32, 1, true), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    this.pillar.position.y = 7;
+    S.add(this.pillar);
+    this.flashLight = new THREE.PointLight(0xff5040, 0, 16, 1.3);
+    S.add(this.flashLight);
+    this.flashPow = 0;
     // ほこり
     this.dust = [];
     const dg = new THREE.SphereGeometry(0.05, 6, 4);
@@ -206,29 +275,85 @@ export class BoxPuzzle {
           m.position.lerpVectors(from, to, e);
           const r = 1 - easeOut(a);
           m.rotation.set(rot.x * r, rot.y * r, rot.z * r);
+          if (a < 0.95) {
+            for (let k = 0; k < 3; k++) this.sparks.spawn(m.position.clone().add(new V3((Math.random() - 0.5) * sp.size[0], (Math.random() - 0.5) * sp.size[1], (Math.random() - 0.5) * sp.size[2])), new V3((Math.random() - 0.5) * 0.6, 0.3, (Math.random() - 0.5) * 0.6), 0.6, Math.random() < 0.3 ? WHITE : RED, 0.12);
+          }
+          P.glowMat.opacity = 0.15 * a;
+          P.edgeMat.opacity = 0.6 * a;
         },
         done: () => {
           m.position.copy(to); m.rotation.set(0, 0, 0);
           this.puff(new V3(to.x, sp.inner ? 0.2 : Math.max(0.1, to.y - 1), to.z), sp.inner ? 6 : 14);
-          this.shake = 0.12;
+          this.impact(n);
           resolve();
         },
       });
     });
   }
 
+  // パーツがはまった瞬間の演出
+  impact(n) {
+    const P = this.parts[n];
+    const { sp } = P;
+    P.glowT = 0;
+    const c = new V3(...sp.pos);
+    for (let k = 0; k < 90; k++) {
+      const p = c.clone().add(new V3((Math.random() - 0.5) * sp.size[0], (Math.random() - 0.5) * sp.size[1], (Math.random() - 0.5) * sp.size[2]));
+      const v = p.clone().sub(new V3(0, 1.2, 0)).normalize().multiplyScalar(2 + Math.random() * 5).add(new V3(0, 2 + Math.random() * 3, 0));
+      this.sparks.spawn(p, v, 0.6 + Math.random() * 0.7, [RED, WHITE, ORANGE][k % 3], 0.1 + Math.random() * 0.1);
+    }
+    this.ringStart(0, 0.7, 4.6);
+    this.flashLight.position.copy(c).add(new V3(0, 0.5, 0));
+    this.flashPow = 30;
+    this.shake = 0.35;
+  }
+
+  ringStart(delay, dur, size) {
+    const r = this.rings.find((x) => x.t > x.dur) || this.rings[0];
+    r.t = -delay; r.dur = dur; r.size = size;
+  }
+
   // 全部そろったときの演出
   complete() {
     return new Promise((resolve) => {
+      let burst = false;
       this.anims.push({
-        t: 0, dur: 2.6,
+        t: 0, dur: 4.0,
         step: (a) => {
-          this.glowLight.intensity = Math.sin(a * Math.PI) * 40;
-          this.guide.material.opacity = 0.35 * (1 - a);
-          this.yawVel = 0.06 * Math.sin(a * Math.PI);
-          this.box.position.y = Math.sin(a * Math.PI) * 0.25;
+          const t = a * 4.0;
+          const pulse = 0.5 + 0.5 * Math.sin(t * 14);
+          const env = Math.min(1, t / 0.8) * (t < 3.2 ? 1 : 1 - (t - 3.2) / 0.8);
+          for (const n in this.parts) {
+            const P = this.parts[n];
+            P.glowT = 99;
+            P.edgeMat.opacity = env * (0.6 + 0.4 * pulse);
+            P.glowMat.opacity = env * 0.25 * pulse;
+          }
+          const lift = Math.sin(clamp((t - 0.3) / 2.6) * Math.PI);
+          this.box.position.y = lift * 0.9;
+          this.box.rotation.y = easeInOut(clamp((t - 0.4) / 2.4)) * Math.PI * 2;
+          this.glowLight.intensity = lift * 45;
+          this.guide.material.opacity = 0.35 * (1 - clamp(t));
+          const pil = clamp((t - 1.4) / 0.3) * (1 - clamp((t - 2.6) / 1.0));
+          this.pillar.material.opacity = pil * 0.85;
+          this.pillar.scale.set(1 + pil * 0.2, 1, 1 + pil * 0.2);
+          if (!burst && t > 1.6) {
+            burst = true;
+            const c = new V3(0, 2.4, 0);
+            for (let k = 0; k < 420; k++) {
+              const u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u);
+              const v = new V3(r * Math.cos(th), u * 0.8 + 0.4, r * Math.sin(th)).multiplyScalar(4 + Math.random() * 9);
+              this.sparks.spawn(c.clone(), v, 0.9 + Math.random() * 1.2, [RED, WHITE, ORANGE, RED][k % 4], 0.12 + Math.random() * 0.14);
+            }
+            this.ringStart(0, 0.9, 6);
+            this.ringStart(0.18, 1.1, 8.5);
+            this.flashLight.position.set(0, 2.5, 0);
+            this.flashPow = 60;
+            this.shake = 0.6;
+            if (this.onBurst) this.onBurst();
+          }
         },
-        done: () => { this.box.position.y = 0; resolve(); },
+        done: () => { this.box.position.y = 0; this.box.rotation.y = 0; resolve(); },
       });
     });
   }
@@ -244,6 +369,26 @@ export class BoxPuzzle {
       A.step(a);
       if (a >= 1) { this.anims.splice(i, 1); A.done(); }
     }
+    for (const n in this.parts) {
+      const P = this.parts[n];
+      if (P.glowT < 5) {
+        P.glowT += dt;
+        const g = Math.max(0, 1 - P.glowT / 0.9);
+        P.glowMat.opacity = 0.45 * g * g;
+        P.edgeMat.opacity = P.glowT < 0.9 ? Math.min(1, 0.15 + g) : Math.max(0.12, 1 - (P.glowT - 0.9));
+      }
+    }
+    for (const R of this.rings) {
+      if (R.t > R.dur + 0.1) { R.r.visible = false; continue; }
+      R.t += dt;
+      const a = clamp(R.t / R.dur);
+      R.r.visible = R.t >= 0;
+      R.r.scale.setScalar(0.3 + easeOut(a) * R.size);
+      R.r.material.opacity = (1 - a) * 0.9;
+    }
+    this.sparks.update(dt);
+    this.flashPow *= Math.exp(-dt * 7);
+    this.flashLight.intensity = this.flashPow;
     this.yaw += this.yawVel;
     this.yawVel *= 0.94;
     if (Math.abs(this.yawVel) < 0.0004) this.yaw += dt * 0.08;
