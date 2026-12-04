@@ -182,6 +182,108 @@ function showError(msg) {
 }
 
 // ---------- 起動 ----------
+// ---------- 謎解き（パズル → アクセス中 → パスワード → 認証中） ----------
+let dataReadyResolve;
+S.dataReady = new Promise((r) => { dataReadyResolve = r; });
+
+async function runGate() {
+  const gate = $('#gate');
+  gate.classList.remove('hidden');
+  try {
+    const m = await import('./puzzle3d.js?v=20261204b');
+    const pz = new m.CubePuzzle($('#pzCanvas'), $('#pzLabel'));
+    await pz.playAuto();
+    await wait(700);
+    pz.dispose();
+  } catch (e) { console.warn('puzzle', e); }
+  $('#pzCanvas').style.display = 'none';
+  $('#pzLabel').style.display = 'none';
+  await accessScreen();
+  await Promise.race([S.dataReady, wait(15000)]);
+  const pw = S.data && S.data.password;
+  if (pw) await passwordScreen(pw, S.data.hint);
+  await authScreen();
+  gate.classList.add('gone');
+  setTimeout(() => gate.remove(), 900);
+}
+
+function showGate(id) {
+  document.querySelectorAll('.gate-screen').forEach((el) => el.classList.toggle('on', el.id === id));
+}
+
+function animBar(bar, pct, ms) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / ms);
+      const e = p < 0.85 ? p / 0.85 * 0.92 : 0.92 + (p - 0.85) / 0.15 * 0.08;
+      bar.style.width = `${(e * 100).toFixed(1)}%`;
+      if (pct) pct.textContent = `${Math.floor(e * 100)}%`;
+      if (p < 1) requestAnimationFrame(step); else resolve();
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+async function accessScreen() {
+  showGate('gAccess');
+  const log = $('#gLog');
+  const hex = () => Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, '0').toUpperCase();
+  const lines = [
+    '> CONNECTING TO <b>YUVANT</b> NETWORK ...',
+    `> NODE ${hex()}-${hex()} ........ OK`,
+    '> READING CUBE STRUCTURE ......... OK',
+    '> FILM 01-08 SIGNATURE ........... <b>VERIFIED</b>',
+    `> DECRYPT KEY ${hex()}${hex()} ... OK`,
+    '> ROUTE: TOKYO / BALKA / ????',
+    '> ESTABLISHING SECURE CHANNEL ...',
+    '> <b>ACCESS POINT FOUND</b>',
+  ];
+  log.innerHTML = '';
+  const bar = animBar($('#gBar'), $('#gPct'), 3200);
+  for (const l of lines) {
+    log.innerHTML += `${l}\n`;
+    log.scrollTop = log.scrollHeight;
+    await wait(360);
+  }
+  await bar;
+  await wait(400);
+}
+
+function passwordScreen(pw, hint) {
+  return new Promise((resolve) => {
+    showGate('gPass');
+    const input = $('#gInput');
+    const err = $('#gErr');
+    $('#gHint').textContent = hint ? `ヒント：${hint}` : '';
+    const norm = (s) => (s || '').normalize('NFKC').trim().toLowerCase().replace(/\s+/g, '');
+    const check = () => {
+      primeAudio();
+      if (norm(input.value) === norm(pw)) {
+        input.blur();
+        resolve();
+      } else {
+        err.textContent = 'パスワードが違います';
+        input.classList.remove('shake');
+        void input.offsetWidth;
+        input.classList.add('shake');
+      }
+    };
+    $('#gOk').onclick = check;
+    input.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); check(); } };
+    input.oninput = () => { err.textContent = ''; };
+  });
+}
+
+async function authScreen() {
+  showGate('gAuth');
+  $('#gGrant').classList.remove('on');
+  await animBar($('#gBar2'), null, 2200);
+  $('#gAuthHead').textContent = '認証完了';
+  $('#gGrant').classList.add('on');
+  await wait(1300);
+}
+
 // ---------- YUVANT（タイトル画面） ----------
 (function titleScreen() {
   const yv = $('#yv');
@@ -196,7 +298,7 @@ function showError(msg) {
         yv.removeEventListener('click', go);
         yv.classList.add('gone');
         setTimeout(() => yv.remove(), 1000);
-        // ここで謎解きパズルが始まる予定（次に作る）
+        runGate();
       };
       yv.addEventListener('click', go);
     }, 3000);
@@ -213,6 +315,7 @@ function showError(msg) {
     PR.set('data', 1);
     PR.set('music', 1);
   } catch (e) {
+    dataReadyResolve();
     PR.set('data', 1); PR.set('music', 1);
     await threeP;
     hideLoading();
@@ -224,6 +327,7 @@ function showError(msg) {
   }
   S.data = res.data;
   S.cfg = res.cfg || {};
+  dataReadyResolve();
   S.photos = res.photos || {};
   const to = S.data?.to || '';
   $('#envTo').textContent = to ? `${to}へ` : 'あなたへ';

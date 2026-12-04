@@ -308,7 +308,7 @@ $('#btnLogout').onclick = () => {
 // ---------- 編集 ----------
 async function openEditor(m) {
   if (!m) {
-    cur = { id: randId(10), key: b64urlEncode(randBytes(16)), to: '', opening: '', ending: '', slides: [], origImgs: [] };
+    cur = { id: randId(10), key: b64urlEncode(randBytes(16)), to: '', password: '', hint: '', opening: '', ending: '', slides: [], origImgs: [] };
   } else {
     busy('読み込み中…');
     try {
@@ -326,7 +326,7 @@ async function openEditor(m) {
         }
         return { text: s.text || '', img: s.img || null, blob: null, url };
       }));
-      cur = { id: m.id, key: m.key, to: d.to || '', opening: d.opening || '', ending: d.ending || '', slides, origImgs: slides.map((s) => s.img).filter(Boolean) };
+      cur = { id: m.id, key: m.key, to: d.to || '', password: d.password || '', hint: d.hint || '', opening: d.opening || '', ending: d.ending || '', slides, origImgs: slides.map((s) => s.img).filter(Boolean) };
     } catch (e) {
       console.error(e);
       alert('読み込めませんでした。\n' + errMsg(e));
@@ -336,6 +336,8 @@ async function openEditor(m) {
     }
   }
   $('#inTo').value = cur.to;
+  $('#inPw').value = cur.password;
+  $('#inHint').value = cur.hint;
   $('#inOpening').value = cur.opening;
   $('#inEnding').value = cur.ending;
   renderSlides();
@@ -343,7 +345,7 @@ async function openEditor(m) {
   view('vEdit');
 }
 
-for (const [id, k] of [['#inTo', 'to'], ['#inOpening', 'opening'], ['#inEnding', 'ending']]) {
+for (const [id, k] of [['#inTo', 'to'], ['#inPw', 'password'], ['#inHint', 'hint'], ['#inOpening', 'opening'], ['#inEnding', 'ending']]) {
   $(id).addEventListener('input', (e) => { cur[k] = e.target.value; setDirty(); });
 }
 
@@ -487,7 +489,7 @@ async function saveMemory() {
     const keep = new Set(slidesOut.map((s) => s.img).filter(Boolean));
     for (const old of cur.origImgs) if (!keep.has(old)) files.push({ path: `memories/${cur.id}/${old}`, delete: true });
     const data = {
-      v: 1, to: cur.to.trim(), opening: cur.opening.trim(), ending: cur.ending.trim(), slides: slidesOut,
+      v: 1, to: cur.to.trim(), password: cur.password.trim(), hint: cur.hint.trim(), opening: cur.opening.trim(), ending: cur.ending.trim(), slides: slidesOut,
       siteKey: index.siteKey, from: index.config?.from || '',
     };
     files.push({ path: `memories/${cur.id}/data.bin`, bytes: await encryptJSON(key, data) });
@@ -567,7 +569,7 @@ $('#btnPreview').onclick = async () => {
   });
   const payload = {
     type: 'xmas-preview',
-    data: { to: cur.to || '（名前）', opening: cur.opening, ending: cur.ending, slides },
+    data: { to: cur.to || '（名前）', password: cur.password.trim(), hint: cur.hint.trim(), opening: cur.opening, ending: cur.ending, slides },
     cfg: { from: $('#inFrom').value.trim() || index.config?.from || '', musicStart: index.config?.musicStart || 0 },
     musicUrl, photos,
   };

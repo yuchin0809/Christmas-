@@ -170,6 +170,10 @@
       <h2>🎁 あて先</h2>
       <label for="inTo">相手の名前（「○○へ」と表示されます）</label>
       <input type="text" id="inTo" placeholder="例：はるか">
+      <label for="inPw">謎解きのパスワード（空欄ならパスワード入力なし）</label>
+      <input type="text" id="inPw" placeholder="例：BEPPAN" autocomplete="off" autocapitalize="off">
+      <label for="inHint">パスワードのヒント（なくてもOK）</label>
+      <input type="text" id="inHint" placeholder="例：ふたりが初めて会った場所（ローマ字で）" autocomplete="off">
       <label for="inOpening">はじめのメッセージ</label>
       <textarea id="inOpening" placeholder="メリークリスマス！&#10;いつも本当にありがとう。&#10;今年の思い出を振り返ってみたよ。"></textarea>
     </div>
@@ -222,6 +226,6 @@
 <div id="pv"><button class="btn ghost small" id="btnPvClose">✕ 閉じる</button><iframe id="pvFrame" allow="autoplay"></iframe></div>
 
 <script src="js/vendor/qrcode.js"></script>
-<script type="module" src="js/editor.js?v=20261129d"></script>
+<script type="module" src="js/editor.js?v=20261204b"></script>
 </body>
 </html>

@@ -96,6 +96,50 @@
   @keyframes yvZoom { 0% { transform: scale(.8); } 12% { transform: scale(1.06); } 100% { transform: scale(1.4); } }
   @keyframes yvBlink { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
+  /* ---------- 謎解き（パズル → アクセス → パスワード → 認証） ---------- */
+  #gate { position: fixed; inset: 0; z-index: 58; background: #0c0d10; transition: opacity .9s ease; overflow: hidden; }
+  #gate.gone { opacity: 0; pointer-events: none; }
+  #pzCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .pz-label {
+    position: absolute; left: 16px; top: calc(16px + env(safe-area-inset-top)); z-index: 2;
+    font: 700 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .18em; color: #af1919;
+    background: rgba(12,13,16,.55); padding: 7px 10px; border-left: 3px solid #af1919;
+  }
+  .gate-screen {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    padding: 24px 22px; text-align: center; color: #d9dbe0;
+    background: radial-gradient(ellipse at 50% 40%, #1b1c21 0%, #0c0d10 70%);
+  }
+  .gate-screen.on { display: flex; animation: fadeUp .5s ease both; }
+  .g-head { font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: clamp(36px, 12vw, 72px); color: #af1919; letter-spacing: .02em; line-height: 1; }
+  .g-sub { font-size: 13px; letter-spacing: .14em; color: #9aa0aa; }
+  #gLog {
+    width: min(88vw, 520px); height: 9.5em; margin: 0; padding: 10px 12px; overflow: hidden; text-align: left;
+    font: 12px/1.6 ui-monospace, Menlo, monospace; color: #c9ccd2; background: rgba(255,255,255,.03);
+    border: 1px solid rgba(175,25,25,.45); white-space: pre-wrap; word-break: break-all;
+  }
+  #gLog b { color: #e2423f; font-weight: 700; }
+  .g-bar { width: min(78vw, 420px); height: 6px; background: rgba(255,255,255,.08); border-radius: 3px; overflow: hidden; }
+  .g-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7e1010, #e2423f); box-shadow: 0 0 10px rgba(226,66,63,.7); }
+  .g-pct { font: 700 13px ui-monospace, Menlo, monospace; color: #e2423f; letter-spacing: .1em; }
+  #gInput {
+    width: min(80vw, 360px); font: 700 22px ui-monospace, Menlo, monospace; letter-spacing: .25em; text-align: center; color: #fff;
+    background: rgba(255,255,255,.04); border: 1.5px solid rgba(175,25,25,.8); border-radius: 6px; padding: 14px 10px; outline: none;
+  }
+  #gInput:focus { box-shadow: 0 0 0 3px rgba(175,25,25,.3); }
+  #gInput.shake { animation: gShake .45s ease; border-color: #ff4b4b; }
+  .g-btn {
+    font: 900 16px "Zen Maru Gothic", sans-serif; letter-spacing: .3em; color: #fff; background: #af1919; border: 0; border-radius: 6px;
+    padding: 13px 40px 13px 46px; box-shadow: 0 6px 20px rgba(175,25,25,.4); cursor: pointer;
+  }
+  .g-btn:active { transform: translateY(1px); }
+  .g-hint { font-size: 13px; color: #9aa0aa; max-width: 86vw; line-height: 1.7; }
+  .g-err { min-height: 18px; font-size: 13px; color: #ff6b6b; letter-spacing: .08em; }
+  .g-spin { width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(175,25,25,.25); border-top-color: #e2423f; animation: spin .9s linear infinite; }
+  .g-grant { font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: clamp(30px, 10vw, 60px); color: #e9ecef; letter-spacing: .04em; opacity: 0; transform: scale(1.3); transition: all .5s cubic-bezier(.2,1.4,.4,1); }
+  .g-grant.on { opacity: 1; transform: none; }
+  @keyframes gShake { 0%,100% { transform: none; } 20%,60% { transform: translateX(-10px); } 40%,80% { transform: translateX(10px); } }
+
   /* ---------- 読み込み画面 ---------- */
   #loading {
     position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -290,6 +334,31 @@
 
 <div id="yv"><div class="yv-title">YUVANT</div><div class="yv-tap">画面をタップ</div></div>
 
+<div id="gate" class="hidden">
+  <canvas id="pzCanvas"></canvas>
+  <div class="pz-label" id="pzLabel">ASSEMBLING</div>
+  <div class="gate-screen" id="gAccess">
+    <div class="g-head">ACCESS</div>
+    <pre id="gLog"></pre>
+    <div class="g-bar"><i id="gBar"></i></div>
+    <div class="g-pct" id="gPct">0%</div>
+  </div>
+  <div class="gate-screen" id="gPass">
+    <div class="g-head">PASSWORD</div>
+    <div class="g-sub">パスワードを入力してください</div>
+    <input id="gInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+    <button class="g-btn" id="gOk">認証</button>
+    <div class="g-err" id="gErr"></div>
+    <div class="g-hint" id="gHint"></div>
+  </div>
+  <div class="gate-screen" id="gAuth">
+    <div class="g-spin"></div>
+    <div class="g-head" id="gAuthHead">認証中</div>
+    <div class="g-bar"><i id="gBar2"></i></div>
+    <div class="g-grant" id="gGrant">ACCESS GRANTED</div>
+  </div>
+</div>
+
 <div id="loading">
   <svg id="ldTree" viewBox="0 0 132 160">
     <polygon class="ldstar" points="66,2 70,12 81,12 72,19 75,30 66,23 57,30 60,19 51,12 62,12"/>
@@ -334,6 +403,6 @@
 <button id="skip">スキップ ›</button>
 <button id="sound" class="hidden" aria-label="音のオン・オフ"></button>
 
-<script type="module" src="js/viewer.js?v=20261204a"></script>
+<script type="module" src="js/viewer.js?v=20261204b"></script>
 </body>
 </html>
