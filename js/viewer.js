@@ -182,6 +182,29 @@ function showError(msg) {
 }
 
 // ---------- 起動 ----------
+// ---------- YUVANT（タイトル画面） ----------
+(function titleScreen() {
+  const yv = $('#yv');
+  if (!yv) return;
+  if (params.has('auto')) { yv.remove(); return; }
+  const start = () => {
+    yv.classList.add('play');
+    setTimeout(() => {
+      yv.classList.add('ready');
+      const go = (e) => {
+        e.preventDefault();
+        yv.removeEventListener('click', go);
+        yv.classList.add('gone');
+        setTimeout(() => yv.remove(), 1000);
+        // ここで謎解きパズルが始まる予定（次に作る）
+      };
+      yv.addEventListener('click', go);
+    }, 3000);
+  };
+  // 文字の形が崩れないよう、フォントの読み込みを少し待つ
+  Promise.race([document.fonts.load('900 100px "Archivo"', 'YUVANT'), wait(1500)]).catch(() => {}).then(start);
+})();
+
 (async function init() {
   let res;
   const threeP = load3D();

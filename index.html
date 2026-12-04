@@ -8,7 +8,7 @@
 <title>Merry Christmas</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Klee+One:wght@600&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,900&family=Great+Vibes&family=Klee+One:wght@600&family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
 <script type="importmap">{"imports":{"three":"./js/vendor/three.module.min.js","three/addons/":"./js/vendor/addons/"}}</script>
 <style>
   :root {
@@ -71,6 +71,30 @@
   .env-wrap.fly { transform: translateY(75vh) rotate(5deg); opacity: 0; }
   #envScreen.gone { opacity: 0; transform: scale(1.25); pointer-events: none; }
   #envScreen.wait { display: none; }
+
+  /* ---------- YUVANT（タイトル画面） ---------- */
+  #yv {
+    position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: linear-gradient(180deg, #212327 0%, #1d1d22 60%, #1a191e 100%); transition: opacity 1s ease;
+  }
+  #yv.gone { opacity: 0; pointer-events: none; }
+  #yv::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,.55) 100%); }
+  .yv-title {
+    font-family: "Archivo", "Arial Black", sans-serif; font-weight: 900; font-stretch: 68%; color: #af1919;
+    font-size: clamp(72px, 23vw, 220px); line-height: 1; letter-spacing: -.01em; white-space: nowrap;
+    opacity: 0; transform: scale(.8); will-change: transform, opacity;
+  }
+  #yv.play .yv-title { animation: yvIn 1.4s ease-out forwards, yvZoom 30s cubic-bezier(.25,.6,.3,1) forwards; }
+  .yv-tap {
+    position: absolute; left: 50%; bottom: calc(46px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 2;
+    font: 500 13px "Zen Maru Gothic", sans-serif; letter-spacing: .3em; color: rgba(255,255,255,.75);
+    padding: 9px 18px 9px 22px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(0,0,0,.25);
+    opacity: 0; transition: opacity 1s ease; pointer-events: none;
+  }
+  #yv.ready .yv-tap { opacity: 1; animation: yvBlink 1.8s ease-in-out 1s infinite; }
+  @keyframes yvIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes yvZoom { 0% { transform: scale(.8); } 12% { transform: scale(1.06); } 100% { transform: scale(1.4); } }
+  @keyframes yvBlink { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
 
   /* ---------- 読み込み画面 ---------- */
   #loading {
@@ -264,6 +288,8 @@
 <canvas id="scene3d"></canvas>
 <div id="ovl"></div>
 
+<div id="yv"><div class="yv-title">YUVANT</div><div class="yv-tap">画面をタップ</div></div>
+
 <div id="loading">
   <svg id="ldTree" viewBox="0 0 132 160">
     <polygon class="ldstar" points="66,2 70,12 81,12 72,19 75,30 66,23 57,30 60,19 51,12 62,12"/>
@@ -308,6 +334,6 @@
 <button id="skip">スキップ ›</button>
 <button id="sound" class="hidden" aria-label="音のオン・オフ"></button>
 
-<script type="module" src="js/viewer.js?v=20261129f"></script>
+<script type="module" src="js/viewer.js?v=20261204a"></script>
 </body>
 </html>
