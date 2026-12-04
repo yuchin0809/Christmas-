@@ -99,16 +99,60 @@
   /* ---------- 謎解き（パズル → アクセス → パスワード → 認証） ---------- */
   #gate { position: fixed; inset: 0; z-index: 58; background: #0c0d10; transition: opacity .9s ease; overflow: hidden; }
   #gate.gone { opacity: 0; pointer-events: none; }
-  #pzCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-  .pz-label {
-    position: absolute; left: 16px; top: calc(16px + env(safe-area-inset-top)); z-index: 2;
-    font: 700 12px/1 ui-monospace, Menlo, monospace; letter-spacing: .18em; color: #af1919;
-    background: rgba(12,13,16,.55); padding: 7px 10px; border-left: 3px solid #af1919;
+  #codeBg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+  .pz-top {
+    position: absolute; left: 0; right: 0; top: 0; z-index: 2; padding: calc(14px + env(safe-area-inset-top)) 12px 8px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    background: linear-gradient(180deg, rgba(12,13,16,.85) 0%, rgba(12,13,16,.55) 80%, rgba(12,13,16,0) 100%);
   }
+  .pz-head { font: 700 12px ui-monospace, Menlo, monospace; letter-spacing: .2em; color: #e2423f; }
+  .pz-tiles { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; width: min(94vw, 520px); }
+  .pz-tile {
+    position: relative; aspect-ratio: 1; border: 0; border-radius: 4px; cursor: pointer; padding: 0;
+    background-color: #8c8f92; background-size: cover; box-shadow: 0 3px 0 #4b4d52, 0 6px 14px rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.15);
+    font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: clamp(22px, 7vw, 38px); color: #2a2c30;
+    text-shadow: 0 1px 0 rgba(255,255,255,.35); transition: transform .15s, opacity .4s, filter .4s;
+  }
+  .pz-tile:active { transform: translateY(2px); }
+  .pz-tile.done { opacity: .28; filter: grayscale(1); pointer-events: none; }
+  .pz-tile.done::after { content: "✓"; position: absolute; right: 3px; top: 1px; font: 900 14px sans-serif; color: #e2423f; }
+  .pz-tile:nth-child(n+7) { transform: translateX(calc(50% + 4px)); }
+  .pz-tile:nth-child(n+7):active { transform: translateX(calc(50% + 4px)) translateY(2px); }
+  .pz-status { font: 700 12px "Zen Maru Gothic", sans-serif; color: #c9ccd2; letter-spacing: .1em; }
+  .pz-status b { color: #e2423f; }
+  #pzCanvas { position: absolute; left: 0; right: 0; bottom: 0; top: 30%; width: 100%; height: 70%; display: block; z-index: 1; touch-action: none; }
+  #picker { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5,6,8,.72); }
+  #picker.hidden { display: none; }
+  .pk-box {
+    width: min(92vw, 380px); background: #15161a; border: 1px solid rgba(175,25,25,.6); border-radius: 12px; padding: 20px 16px 16px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: fadeUp .25s ease both;
+  }
+  .pk-letter {
+    width: 74px; height: 74px; border-radius: 6px; display: grid; place-items: center; background-color: #8c8f92; background-size: cover;
+    font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: 48px; color: #2a2c30; box-shadow: 0 3px 0 #4b4d52;
+  }
+  .pk-sub { font: 700 14px "Zen Maru Gothic", sans-serif; color: #d9dbe0; letter-spacing: .08em; }
+  .pk-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+  .pk-grid.shake { animation: gShake .45s ease; }
+  .pk-grid button {
+    font: 900 20px ui-monospace, Menlo, monospace; color: #fff; background: rgba(175,25,25,.12); border: 1.5px solid rgba(175,25,25,.7);
+    border-radius: 8px; padding: 12px 0; cursor: pointer;
+  }
+  .pk-grid button:active { background: rgba(175,25,25,.4); }
+  .pk-msg { min-height: 20px; font: 700 13px "Zen Maru Gothic", sans-serif; color: #ff6b6b; text-align: center; }
+  .pk-msg.ok { color: #7dffa8; }
+  .pk-cancel { font: 500 13px "Zen Maru Gothic", sans-serif; color: #9aa0aa; background: none; border: 0; padding: 6px 12px; cursor: pointer; }
+  .pz-complete {
+    position: absolute; left: 0; right: 0; top: 46%; z-index: 3; text-align: center; pointer-events: none;
+    font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: clamp(40px, 14vw, 90px); color: #e2423f;
+    letter-spacing: .05em; opacity: 0; transform: scale(1.4); transition: all .6s cubic-bezier(.2,1.4,.4,1); text-shadow: 0 0 24px rgba(226,66,63,.6);
+  }
+  .pz-complete.on { opacity: 1; transform: none; }
   .gate-screen {
     position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
     padding: 24px 22px; text-align: center; color: #d9dbe0;
-    background: radial-gradient(ellipse at 50% 40%, #1b1c21 0%, #0c0d10 70%);
+    background: radial-gradient(ellipse at 50% 40%, rgba(27,28,33,.88) 0%, rgba(12,13,16,.8) 70%);
+    z-index: 4;
   }
   .gate-screen.on { display: flex; animation: fadeUp .5s ease both; }
   .g-head { font-family: "Archivo", sans-serif; font-weight: 900; font-stretch: 68%; font-size: clamp(36px, 12vw, 72px); color: #af1919; letter-spacing: .02em; line-height: 1; }
@@ -335,8 +379,23 @@
 <div id="yv"><div class="yv-title">YUVANT</div><div class="yv-tap">画面をタップ</div></div>
 
 <div id="gate" class="hidden">
+  <canvas id="codeBg"></canvas>
   <canvas id="pzCanvas"></canvas>
-  <div class="pz-label" id="pzLabel">ASSEMBLING</div>
+  <div class="pz-top" id="pzTop">
+    <div class="pz-head">// ASSEMBLE THE CUBE</div>
+    <div class="pz-tiles" id="pzTiles"></div>
+    <div class="pz-status" id="pzStatus">板をタップして、番号を選んでね（<b>0</b>/11）</div>
+  </div>
+  <div class="pz-complete" id="pzComplete">COMPLETE</div>
+  <div id="picker" class="hidden">
+    <div class="pk-box">
+      <div class="pk-letter" id="pkLetter">A</div>
+      <div class="pk-sub">このパーツの番号は？</div>
+      <div class="pk-grid" id="pkGrid"></div>
+      <div class="pk-msg" id="pkMsg"></div>
+      <button class="pk-cancel" id="pkCancel">やめる</button>
+    </div>
+  </div>
   <div class="gate-screen" id="gAccess">
     <div class="g-head">ACCESS</div>
     <pre id="gLog"></pre>
@@ -403,6 +462,6 @@
 <button id="skip">スキップ ›</button>
 <button id="sound" class="hidden" aria-label="音のオン・オフ"></button>
 
-<script type="module" src="js/viewer.js?v=20261204b"></script>
+<script type="module" src="js/viewer.js?v=20261204c"></script>
 </body>
 </html>

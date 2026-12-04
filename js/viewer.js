@@ -186,25 +186,152 @@ function showError(msg) {
 let dataReadyResolve;
 S.dataReady = new Promise((r) => { dataReadyResolve = r; });
 
+// アルファベットと番号の組み合わせ（全員同じ）
+// 1:底 2:正面 3:背面 4:左 5:右 6〜10:中の板 11:フタ
+const PUZZLE = [['R', 4], ['A', 2], ['M', 5], ['C', 8], ['G', 7], ['F', 10], ['D', 1], ['J', 11], ['P', 9], ['Q', 3], ['Z', 6]];
+const PASSWORD = 'YUVANT';
+
 async function runGate() {
   const gate = $('#gate');
   gate.classList.remove('hidden');
+  const stopRain = startCodeRain($('#codeBg'));
   try {
-    const m = await import('./puzzle3d.js?v=20261204b');
-    const pz = new m.CubePuzzle($('#pzCanvas'), $('#pzLabel'));
-    await pz.playAuto();
-    await wait(700);
-    pz.dispose();
+    const m = await import('./puzzle3d.js?v=20261204c');
+    await buildPuzzle(m);
   } catch (e) { console.warn('puzzle', e); }
+  $('#pzTop').style.display = 'none';
   $('#pzCanvas').style.display = 'none';
-  $('#pzLabel').style.display = 'none';
+  $('#pzComplete').style.display = 'none';
   await accessScreen();
-  await Promise.race([S.dataReady, wait(15000)]);
-  const pw = S.data && S.data.password;
-  if (pw) await passwordScreen(pw, S.data.hint);
+  await passwordScreen(PASSWORD, '');
   await authScreen();
   gate.classList.add('gone');
-  setTimeout(() => gate.remove(), 900);
+  setTimeout(() => { stopRain(); gate.remove(); }, 900);
+}
+
+function buildPuzzle(m) {
+  return new Promise((resolve) => {
+    const pz = new m.BoxPuzzle($('#pzCanvas'));
+    const tileBg = `url(${m.stoneCanvas(128, 31).toDataURL()})`;
+    const tiles = $('#pzTiles');
+    const status = $('#pzStatus');
+    const picker = $('#picker');
+    const grid = $('#pkGrid');
+    const msg = $('#pkMsg');
+    let current = null;
+    let queue = Promise.resolve();
+    let finished = false;
+    const updateStatus = () => { status.innerHTML = `板をタップして、番号を選んでね（<b>${pz.placedCount()}</b>/11）`; };
+    PUZZLE.forEach(([letter, num]) => {
+      const b = document.createElement('button');
+      b.className = 'pz-tile';
+      b.textContent = letter;
+      b.style.backgroundImage = tileBg;
+      b.onclick = () => {
+        current = { letter, num, el: b };
+        $('#pkLetter').textContent = letter;
+        $('#pkLetter').style.backgroundImage = tileBg;
+        msg.textContent = '';
+        msg.className = 'pk-msg';
+        picker.classList.remove('hidden');
+      };
+      tiles.appendChild(b);
+    });
+    for (let n = 1; n <= 11; n++) {
+      const nb = document.createElement('button');
+      nb.textContent = n;
+      nb.onclick = async () => {
+        if (!current) return;
+        primeAudio();
+        if (n !== current.num) {
+          msg.className = 'pk-msg';
+          msg.textContent = 'ちがうみたい…もう一度考えてみて';
+          grid.classList.remove('shake');
+          void grid.offsetWidth;
+          grid.classList.add('shake');
+          return;
+        }
+        if (n === 11 && pz.placedCount() < 10) {
+          msg.className = 'pk-msg ok';
+          msg.textContent = '正解！でもフタは最後に閉めよう';
+          return;
+        }
+        picker.classList.add('hidden');
+        current.el.classList.add('done');
+        current = null;
+        // 前のパーツがはまり終わってから次を置く
+        queue = queue.then(() => pz.place(n)).then(updateStatus);
+        await queue;
+        if (pz.placedCount() === 11 && !finished) {
+          finished = true;
+          await pz.complete();
+          $('#pzComplete').classList.add('on');
+          await wait(1600);
+          pz.dispose();
+          resolve();
+        }
+      };
+      grid.appendChild(nb);
+    }
+    $('#pkCancel').onclick = () => { picker.classList.add('hidden'); current = null; };
+  });
+}
+
+// 背景に流れるコマンド
+function startCodeRain(cv) {
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, dpr = 1, lines = [], running = true, last = performance.now();
+  const hex = (n) => Array.from({ length: n }, () => '0123456789ABCDEF'[Math.floor(Math.random() * 16)]).join('');
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const templates = [
+    () => `$ sudo ./yuvant --decrypt film_${String(Math.floor(Math.random() * 99)).padStart(2, '0')}.bin`,
+    () => `0x${hex(8)}  ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)} ${hex(2)}  |${hex(4)}..${hex(2)}|`,
+    () => `[  OK  ] Mounted /dev/cube${Math.floor(Math.random() * 11)} on /mnt/yuvant`,
+    () => `ssh agent@10.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)}.${Math.floor(Math.random() * 255)} -p ${pick([22, 2222, 8022])}`,
+    () => `for (let i = 0; i < 11; i++) assemble(piece[i]);`,
+    () => `AUTH TOKEN: ${hex(32).toLowerCase()}`,
+    () => `GET /api/v2/node/${hex(6).toLowerCase()} ${pick(['200 OK', '200 OK', '403 FORBIDDEN', '301'])}`,
+    () => `sha256: ${hex(40).toLowerCase()}`,
+    () => `> trace route ${pick(['TOKYO', 'BALKA', 'MORS', 'UNKNOWN'])} ... ${Math.floor(Math.random() * 300)}ms`,
+    () => `if (key === undefined) throw new AccessDenied("${hex(6)}");`,
+    () => `compile cube.module ... ${Math.floor(Math.random() * 100)}%`,
+    () => `WARN: signal ${hex(4)} intercepted on port ${Math.floor(Math.random() * 9000) + 1000}`,
+    () => `>>> decrypt(film[${Math.floor(Math.random() * 8)}]) -> ${hex(12)}`,
+    () => `kernel: [${(Math.random() * 9999).toFixed(6)}] yuvant: handshake ok`,
+  ];
+  const resize = () => {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lines = [];
+    for (let y = -10; y < H + 14; y += 14) lines.push(newLine(y));
+  };
+  const newLine = (y) => {
+    const r = Math.random();
+    return { y, text: pick(templates)(), x: 6 + Math.random() * 40, col: r < 0.08 ? 'rgba(255,80,70,.75)' : r < 0.45 ? 'rgba(175,25,25,.42)' : 'rgba(200,205,215,.2)', speed: 1 };
+  };
+  window.addEventListener('resize', resize);
+  resize();
+  const loop = (now) => {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    ctx.clearRect(0, 0, W, H);
+    ctx.font = '11px ui-monospace, Menlo, monospace';
+    const v = 420 * dt;
+    for (const l of lines) {
+      l.y -= v;
+      ctx.fillStyle = l.col;
+      ctx.fillText(l.text, l.x, l.y);
+      if (W > 600) ctx.fillText(l.text, l.x + W / 2, l.y + 7);
+    }
+    while (lines.length && lines[0].y < -14) lines.shift();
+    while (!lines.length || lines[lines.length - 1].y < H + 14) lines.push(newLine((lines.length ? lines[lines.length - 1].y : H) + 14));
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  return () => { running = false; window.removeEventListener('resize', resize); };
 }
 
 function showGate(id) {
