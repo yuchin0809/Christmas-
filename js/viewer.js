@@ -459,7 +459,8 @@ async function authScreen() {
 (function titleScreen() {
   const yv = $('#yv');
   if (!yv) return;
-  if (params.has('auto')) { yv.remove(); return; }
+  // ?auto のときと、編集画面のプレビューのときは YUVANT の演出を飛ばす
+  if (params.has('auto') || location.hash === '#preview') { yv.remove(); return; }
   const start = () => {
     yv.classList.add('play');
     setTimeout(() => {
