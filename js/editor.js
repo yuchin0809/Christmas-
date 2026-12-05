@@ -577,7 +577,8 @@ $('#btnPreview').onclick = async () => {
   };
   window.addEventListener('message', onMsg);
   $('#pv').classList.add('on');
-  $('#pvFrame').src = 'index.html#preview';
+  // 古いページが残らないよう、毎回ちがうURLで開く
+  $('#pvFrame').src = 'index.html?pv=' + Date.now() + '#preview';
   $('#btnPvClose').onclick = () => {
     window.removeEventListener('message', onMsg);
     $('#pvFrame').src = 'about:blank';
