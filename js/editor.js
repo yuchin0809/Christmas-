@@ -125,7 +125,7 @@ function guessRepo() {
 
 async function connect(silent) {
   const token = silent ? settings.token : $('#inToken').value.trim();
-  const pass = silent ? settings.pass : $('#inPass').value;
+  let pass = silent ? settings.pass : $('#inPass').value;
   const owner = silent ? settings.owner : $('#inOwner').value.trim();
   const repo = silent ? settings.repo : $('#inRepo').value.trim();
   if (!token || !pass || !owner || !repo) { $('#setupMsg').textContent = 'すべて入力してね。'; return; }
@@ -140,11 +140,19 @@ async function connect(silent) {
     gh.repo = info.name;
     gh.branch = info.default_branch;
     busy('データを読み込み中…');
-    pkey = await passKey(pass, `xmas:${gh.owner.toLowerCase()}/${gh.repo.toLowerCase()}`);
+    const salt = `xmas:${gh.owner.toLowerCase()}/${gh.repo.toLowerCase()}`;
+    pkey = await passKey(pass, salt);
     const raw = await gh.raw('admin/index.bin');
     if (raw) {
-      try { index = await decryptJSON(pkey, raw); }
-      catch { throw new Error('合言葉が違うみたいです。'); }
+      // 全角で入力された・前後に空白が入った・小文字で入力された、も試す
+      const n = pass.normalize('NFKC').trim();
+      const tries = [...new Set([pass, n, n.toUpperCase(), n.toLowerCase()])];
+      index = null;
+      for (const p of tries) {
+        const k = p === pass ? pkey : await passKey(p, salt);
+        try { index = await decryptJSON(k, raw); pkey = k; pass = p; break; } catch {}
+      }
+      if (!index) throw new Error('合言葉が違うみたいです。');
     } else {
       busy('');
       if (!confirm('まだ保存データがありません。\nこの合言葉で新しく始めますか？')) { view('vSetup'); return; }
@@ -651,3 +659,6 @@ $('#btnConnect').onclick = () => connect(false);
   if (settings.token && settings.pass && settings.owner && settings.repo) connect(true);
   else view('vSetup');
 })();
+
+// 合言葉を表示する
+$('#showPass').onchange = (e) => { $('#inPass').type = e.target.checked ? 'text' : 'password'; };
