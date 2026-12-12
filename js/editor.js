@@ -9,6 +9,12 @@ const $ = (s) => document.querySelector(s);
 const LS_KEY = 'xmas-editor-v1';
 
 // ---------- GitHub ----------
+function b64Decode(t) {
+  const bin = atob(t);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
 class GitHub {
   constructor(token, owner, repo, branch) {
     Object.assign(this, { token, owner, repo, branch });
@@ -32,7 +38,17 @@ class GitHub {
       e.status = r.status;
       throw e;
     }
-    if (raw) return new Uint8Array(await r.arrayBuffer());
+    if (raw) {
+      const u = new Uint8Array(await r.arrayBuffer());
+      // まれに中身ではなく説明（JSON）が返ってくることがあるので、そのときは中身を取り出す
+      if (u[0] === 123) {
+        try {
+          const j = JSON.parse(new TextDecoder().decode(u));
+          if (j.content) return b64Decode(j.content.replace(/\s/g, ''));
+        } catch {}
+      }
+      return u;
+    }
     return r.status === 204 ? null : r.json();
   }
   async raw(path) {
@@ -152,7 +168,7 @@ async function connect(silent) {
         const k = p === pass ? pkey : await passKey(p, salt);
         try { index = await decryptJSON(k, raw); pkey = k; pass = p; break; } catch {}
       }
-      if (!index) throw new Error('合言葉が違うみたいです。');
+      if (!index) throw new Error(`合言葉が違うみたいです。（確認用：${gh.owner}/${gh.repo}・${gh.branch}・${raw.length}）`);
     } else {
       busy('');
       if (!confirm('まだ保存データがありません。\nこの合言葉で新しく始めますか？')) { view('vSetup'); return; }
