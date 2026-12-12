@@ -38,22 +38,23 @@ class GitHub {
       e.status = r.status;
       throw e;
     }
-    if (raw) {
-      const u = new Uint8Array(await r.arrayBuffer());
-      // まれに中身ではなく説明（JSON）が返ってくることがあるので、そのときは中身を取り出す
-      if (u[0] === 123) {
-        try {
-          const j = JSON.parse(new TextDecoder().decode(u));
-          if (j.content) return b64Decode(j.content.replace(/\s/g, ''));
-        } catch {}
-      }
-      return u;
-    }
+    if (raw) return new Uint8Array(await r.arrayBuffer());
     return r.status === 204 ? null : r.json();
   }
+  // ファイルの中身を取り出す。スマホによって中身がうまく届かないことがあるので、
+  // 大きさを確かめて、合わなければ別の取り出し方（git の blob）で取り直す
   async raw(path) {
-    try { return await this.req('GET', `/contents/${path}?ref=${encodeURIComponent(this.branch)}`, null, true); }
+    let meta;
+    try { meta = await this.req('GET', `/contents/${path}?ref=${encodeURIComponent(this.branch)}`); }
     catch (e) { if (e.status === 404) return null; throw e; }
+    if (meta.encoding === 'base64' && meta.content) {
+      const u = b64Decode(meta.content.replace(/\s/g, ''));
+      if (u.length === meta.size) return u;
+    }
+    const blob = await this.req('GET', `/git/blobs/${meta.sha}`);
+    const u = b64Decode(blob.content.replace(/\s/g, ''));
+    if (u.length !== meta.size) throw new Error(`データを正しく受け取れませんでした（${u.length}/${meta.size}）`);
+    return u;
   }
   async list(path) {
     try { return await this.req('GET', `/contents/${path}?ref=${encodeURIComponent(this.branch)}`); }
