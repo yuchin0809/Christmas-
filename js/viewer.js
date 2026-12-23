@@ -265,7 +265,7 @@ async function runGate() {
   try {
     // LOADING画面（パズルの準備をしながら）
     const ld = loadingGate();
-    const m = await import('./puzzle3d.js?v=20261204d');
+    const m = await import('./puzzle3d.js?v=20261224a');
     await ld;
     showGate(null);
     $('#pzTop').style.visibility = '';
@@ -319,6 +319,7 @@ function buildPuzzle(m, rain) {
     let current = null;
     let queue = Promise.resolve();
     let finished = false;
+    let misses = 0, resetting = false;
     const updateStatus = () => { status.innerHTML = `板をタップして、番号を選んでね（<b>${pz.placedCount()}</b>/11）`; };
     PUZZLE.forEach(([letter, num]) => {
       const b = document.createElement('button');
@@ -339,14 +340,32 @@ function buildPuzzle(m, rain) {
       const nb = document.createElement('button');
       nb.textContent = n;
       nb.onclick = async () => {
-        if (!current) return;
+        if (!current || resetting) return;
         primeAudio();
         if (n !== current.num) {
-          msg.className = 'pk-msg';
-          msg.textContent = 'ちがうみたい…もう一度考えてみて';
+          misses++;
           grid.classList.remove('shake');
           void grid.offsetWidth;
           grid.classList.add('shake');
+          msg.className = 'pk-msg';
+          if (misses < 3) {
+            msg.textContent = `ちがうみたい…（あと${3 - misses}回まちがえると最初から）`;
+            return;
+          }
+          // 3回まちがえたら、最初からやり直し
+          resetting = true;
+          msg.textContent = '3回まちがえた…最初からやり直し！';
+          await wait(1100);
+          picker.classList.add('hidden');
+          current = null;
+          if (rain) rain.alert(1600);
+          showToast('ACCESS DENIED', 'RESET — 最初からやり直し');
+          await queue;
+          await pz.reset();
+          tiles.querySelectorAll('.pz-tile').forEach((t) => t.classList.remove('done'));
+          misses = 0;
+          resetting = false;
+          updateStatus();
           return;
         }
         if (n === 11 && pz.placedCount() < 10) {

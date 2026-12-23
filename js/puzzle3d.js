@@ -291,6 +291,48 @@ export class BoxPuzzle {
     });
   }
 
+  // 3回まちがえたとき：はまっていたパーツを全部はじき飛ばして、最初の状態に戻す
+  reset() {
+    const list = [...this.placed];
+    this.placed.clear();
+    if (!list.length) return Promise.resolve();
+    this.shake = 0.6;
+    return new Promise((resolve) => {
+      let left = list.length;
+      for (const n of list) {
+        const P = this.parts[n];
+        const m = P.m;
+        const from = m.position.clone();
+        const dir = new V3(from.x, 0, from.z);
+        if (dir.lengthSq() < 0.01) dir.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+        dir.normalize();
+        const to = from.clone().add(dir.multiplyScalar(4 + Math.random() * 2)).add(new V3(0, 3 + Math.random() * 2, 0));
+        const rot = new THREE.Euler(Math.random() * 4, Math.random() * 4, Math.random() * 4);
+        P.glowT = 99;
+        this.anims.push({
+          t: 0, dur: 0.85,
+          step: (a) => {
+            const e = a * a;
+            m.position.lerpVectors(from, to, e);
+            m.rotation.set(rot.x * e, rot.y * e, rot.z * e);
+            P.glowMat.opacity = 0.4 * (1 - a);
+            P.edgeMat.opacity = 1 - a;
+            if (a < 0.5) this.sparks.spawn(m.position.clone(), new V3((Math.random() - 0.5) * 2, Math.random() * 1.5, (Math.random() - 0.5) * 2), 0.7, RED, 0.14);
+          },
+          done: () => {
+            m.visible = false;
+            m.position.copy(from);
+            m.rotation.set(0, 0, 0);
+            P.glowMat.opacity = 0;
+            P.edgeMat.opacity = 0;
+            if (--left === 0) resolve();
+          },
+        });
+      }
+      this.puff(new V3(0, 0.3, 0), 30);
+    });
+  }
+
   // パーツがはまった瞬間の演出
   impact(n) {
     const P = this.parts[n];
