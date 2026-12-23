@@ -277,6 +277,7 @@ async function runGate() {
   await accessScreen();
   await passwordScreen(PASSWORD, '');
   await authScreen();
+  gateStop(); // 封筒の画面は音なし。封筒を開けた瞬間にクリスマスの曲が始まる
   gate.classList.add('gone');
   setTimeout(() => { stopRain(); gate.remove(); }, 900);
 }
