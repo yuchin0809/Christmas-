@@ -777,17 +777,23 @@ $('#fileGate').onchange = async (e) => {
   e.target.value = '';
   if (!f) return;
   const MB = 1024 * 1024;
-  if (f.size > 500 * MB) { toast('ファイルが大きすぎます（500MBまで）'); return; }
+  const HOWTO = '\n\n【かんたんな方法】\n「ショートカット」アプリで動画を音声（m4a）にしてから、その m4a を選んでね。';
+  // iPhoneは大きい動画を丸ごと読み込むとページが落ちてしまうので、先に止める
+  const isVideo = /^video\//.test(f.type) || /\.(mov|mp4|m4v)$/i.test(f.name || '');
+  if (isVideo && f.size > 60 * MB) { alert(`動画が大きすぎて、スマホでは音を取り出せません（${(f.size / MB).toFixed(0)}MB）。` + HOWTO); return; }
+  if (f.size > 200 * MB) { toast('ファイルが大きすぎます（200MBまで）'); return; }
   busy('音だけを取り出しています…');
   try {
-    const { blob, sec } = await extractToMp3(f, (v) => busy(`音を軽くしています… ${Math.round(v * 100)}%`));
+    const job = extractToMp3(f, (v) => busy(`音を軽くしています… ${Math.round(v * 100)}%`));
+    const limit = new Promise((_, rej) => setTimeout(() => rej(new Error('時間がかかりすぎました')), 120000));
+    const { blob, sec } = await Promise.race([job, limit]);
     const base = (f.name || 'sound').replace(/\.[^.]+$/, '');
     pendingGate = { blob, name: `${base}.mp3（${Math.round(sec)}秒・${(blob.size / MB).toFixed(1)}MB）` };
     renderHome();
     toast('「設定を保存」を押すと保存されます');
   } catch (err) {
     console.error(err);
-    alert('音を取り出せませんでした。\n別の形式（mp4・m4a・mp3）で試してみてね。\n' + (err.message || ''));
+    alert('音を取り出せませんでした。' + (err.message ? `（${err.message}）` : '') + HOWTO);
   } finally {
     busy('');
   }
