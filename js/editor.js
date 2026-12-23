@@ -84,6 +84,7 @@ let settings = {};
 try { settings = JSON.parse(localStorage.getItem(LS_KEY) || '{}'); } catch {}
 let gh = null, pkey = null, index = null, cur = null, dirty = false;
 let pendingMusic = null, musicUrlCache = null, replaceTarget = null;
+let pendingGate = null; // { blob, name } ＝新しい音 / false ＝消す
 
 function saveSettings() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(settings)); } catch {}
@@ -197,6 +198,9 @@ function renderHome() {
   $('#inFrom').value = c.from || '';
   $('#inStart').value = c.musicStart || 0;
   $('#musicName').textContent = pendingMusic ? `${pendingMusic.name}（未保存）` : c.music ? (c.musicName || '設定済み') + ' ✓' : '未設定';
+  const gOn = pendingGate ? true : pendingGate === false ? false : !!c.gate;
+  $('#gateName').textContent = pendingGate ? `${pendingGate.name}（未保存）` : pendingGate === false ? '消す（未保存）' : c.gate ? (c.gateName || '設定済み') + ' ✓' : '未設定';
+  $('#btnGateDel').style.display = gOn ? '' : 'none';
   $('#siteUrl').textContent = siteBase();
   const box = $('#people');
   box.innerHTML = '';
@@ -303,6 +307,17 @@ $('#btnSaveCfg').onclick = async () => {
       cfg.musicType = pendingMusic.type || 'audio/mpeg';
       cfg.musicName = pendingMusic.name;
     }
+    if (pendingGate) {
+      const name = `gate-${randId(8)}.bin`;
+      files.push({ path: `assets/${name}`, bytes: await encryptBytes(sk, new Uint8Array(await pendingGate.blob.arrayBuffer())) });
+      if (cfg.gate) files.push({ path: `assets/${cfg.gate}`, delete: true });
+      cfg.gate = name;
+      cfg.gateType = 'audio/mpeg';
+      cfg.gateName = pendingGate.name;
+    } else if (pendingGate === false && cfg.gate) {
+      files.push({ path: `assets/${cfg.gate}`, delete: true });
+      delete cfg.gate; delete cfg.gateType; delete cfg.gateName;
+    }
     files.push({ path: 'assets/config.bin', bytes: await encryptJSON(sk, cfg) });
     const next = { ...index, config: cfg, configSaved: true };
     files.push({ path: 'admin/index.bin', bytes: await encryptJSON(pkey, next) });
@@ -310,6 +325,7 @@ $('#btnSaveCfg').onclick = async () => {
     await gh.commit(files, 'Update settings', (i, n) => busy(`アップロード中… ${i}/${n}`));
     index = next;
     pendingMusic = null;
+    pendingGate = null;
     renderHome();
     toast('設定を保存しました 🎄');
   } catch (e) {
@@ -679,3 +695,105 @@ $('#btnConnect').onclick = () => connect(false);
 
 // 合言葉を表示する
 $('#showPass').onchange = (e) => { $('#inPass').type = e.target.checked ? 'text' : 'password'; };
+
+// ---------- YUVANT の音（動画からでも音だけ取り出して、軽いMP3にする） ----------
+let lameP = null;
+function loadLame() {
+  if (!lameP) {
+    lameP = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'js/vendor/lamejs/lame.min.js';
+      sc.onload = () => res(window.lamejs);
+      sc.onerror = () => { lameP = null; rej(new Error('変換の部品を読み込めませんでした')); };
+      document.head.appendChild(sc);
+    });
+  }
+  return lameP;
+}
+
+async function extractToMp3(file, onProgress) {
+  const lame = await loadLame();
+  const buf = await file.arrayBuffer();
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ac = new AC();
+  let audio;
+  try {
+    audio = await new Promise((res, rej) => {
+      const p = ac.decodeAudioData(buf, res, rej);
+      if (p && p.then) p.then(res, rej);
+    });
+  } finally { try { ac.close(); } catch {} }
+  // モノラル・32kHz にまとめる（最大10分）
+  const rate = 32000;
+  const sec = Math.min(audio.duration, 600);
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const off = new OAC(1, Math.ceil(sec * rate), rate);
+  const src = off.createBufferSource();
+  src.buffer = audio;
+  src.connect(off.destination);
+  src.start(0);
+  const out = await new Promise((res, rej) => {
+    off.oncomplete = (e) => res(e.renderedBuffer);
+    const p = off.startRendering();
+    if (p && p.then) p.then(res, rej);
+  });
+  let data = out.getChannelData(0);
+  // 前後の無音を切る（ループのつなぎ目に間ができないように）
+  const TH = 0.004;
+  let a = 0, b = data.length;
+  while (a < b && Math.abs(data[a]) < TH) a++;
+  while (b > a && Math.abs(data[b - 1]) < TH) b--;
+  if (b - a < rate) throw new Error('音が入っていないみたいです');
+  data = data.subarray(a, b);
+  // 音量をそろえる（割れないように）
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+  const gain = peak > 0 ? Math.min(1 / peak, 2) * 0.97 : 1;
+  const pcm = new Int16Array(data.length);
+  for (let i = 0; i < data.length; i++) {
+    const v = Math.max(-1, Math.min(1, data[i] * gain));
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  // つなぎ目のプツッという音を防ぐため、最初と最後をごく短くなじませる
+  const F = Math.min(Math.floor(rate * 0.03), pcm.length >> 2);
+  for (let i = 0; i < F; i++) { const k = i / F; pcm[i] *= k; pcm[pcm.length - 1 - i] *= k; }
+  const enc = new lame.Mp3Encoder(1, rate, 96);
+  const parts = [];
+  const STEP = 1152 * 40;
+  for (let i = 0; i < pcm.length; i += STEP) {
+    const m = enc.encodeBuffer(pcm.subarray(i, i + STEP));
+    if (m.length) parts.push(new Uint8Array(m));
+    onProgress && onProgress(i / pcm.length);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const end = enc.flush();
+  if (end.length) parts.push(new Uint8Array(end));
+  return { blob: new Blob(parts, { type: 'audio/mpeg' }), sec: data.length / rate };
+}
+
+$('#btnGate').onclick = () => $('#fileGate').click();
+$('#fileGate').onchange = async (e) => {
+  const f = e.target.files[0];
+  e.target.value = '';
+  if (!f) return;
+  const MB = 1024 * 1024;
+  if (f.size > 500 * MB) { toast('ファイルが大きすぎます（500MBまで）'); return; }
+  busy('音だけを取り出しています…');
+  try {
+    const { blob, sec } = await extractToMp3(f, (v) => busy(`音を軽くしています… ${Math.round(v * 100)}%`));
+    const base = (f.name || 'sound').replace(/\.[^.]+$/, '');
+    pendingGate = { blob, name: `${base}.mp3（${Math.round(sec)}秒・${(blob.size / MB).toFixed(1)}MB）` };
+    renderHome();
+    toast('「設定を保存」を押すと保存されます');
+  } catch (err) {
+    console.error(err);
+    alert('音を取り出せませんでした。\n別の形式（mp4・m4a・mp3）で試してみてね。\n' + (err.message || ''));
+  } finally {
+    busy('');
+  }
+};
+$('#btnGateDel').onclick = () => {
+  if (!confirm('YUVANTの音を消しますか？（「設定を保存」で確定します）')) return;
+  pendingGate = index.config?.gate ? false : null;
+  renderHome();
+};

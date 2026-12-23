@@ -80,6 +80,65 @@ const ICON_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-widt
 
 const S = { data: null, cfg: {}, photos: {}, audio: null, opened: false };
 
+// ---------- YUVANT の音（最初の画面から封筒を開けるまで・全員共通） ----------
+// iPhoneはタップでしか音を出し始められないので、最初のタップで無音を鳴らしておき、
+// 音の準備ができたら同じ入れ物に差し替えて鳴らす。
+const GATE = { el: null, url: null, started: false, stopped: false };
+const SILENT = 'data:audio/wav;base64,UklGRmQGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YUAGAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA';
+function gateEl() {
+  if (!GATE.el) {
+    GATE.el = new Audio();
+    GATE.el.loop = true;
+    GATE.el.preload = 'auto';
+    GATE.el.src = SILENT;
+  }
+  return GATE.el;
+}
+function gatePlay() {
+  if (GATE.stopped) return;
+  const a = gateEl();
+  if (GATE.url && a.src !== GATE.url) { a.src = GATE.url; a.loop = true; }
+  a.muted = false;
+  const pr = a.play();
+  if (pr && pr.catch) pr.catch(() => {});
+}
+// 最初のタップ（YUVANT）から始める
+function gateStart() {
+  if (GATE.started) return;
+  GATE.started = true;
+  gatePlay();
+  // まだ鳴っていなければ、パズルなどでタップするたびにもう一度試す
+  const retry = () => {
+    if (GATE.stopped) return;
+    if (GATE.url && (GATE.el.paused || GATE.el.src !== GATE.url)) gatePlay();
+  };
+  GATE.retry = retry;
+  document.addEventListener('touchend', retry, true);
+  document.addEventListener('click', retry, true);
+}
+function gateSetUrl(url) {
+  GATE.url = url;
+  if (GATE.started && !GATE.stopped) gatePlay();
+}
+// 封筒を開けたら止める（少しずつ小さくしてから止める）
+function gateStop() {
+  if (GATE.stopped) return;
+  GATE.stopped = true;
+  if (GATE.retry) {
+    document.removeEventListener('touchend', GATE.retry, true);
+    document.removeEventListener('click', GATE.retry, true);
+  }
+  const a = GATE.el;
+  if (!a || a.paused) return;
+  let v = a.volume;
+  const t = setInterval(() => {
+    v -= 0.08;
+    if (v <= 0) { clearInterval(t); a.pause(); }
+    else try { a.volume = v; } catch {}
+  }, 50);
+  setTimeout(() => { clearInterval(t); a.pause(); }, 900);
+}
+
 async function fetchBin(path, fresh) {
   const r = await fetch(path + (fresh ? `?t=${Date.now()}` : ''), { cache: fresh ? 'no-store' : 'default' });
   if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
@@ -112,6 +171,12 @@ async function load() {
   if (data.siteKey) {
     const sk = await importKey(b64urlDecode(data.siteKey));
     try { cfg = await decryptJSON(sk, await fetchBin('assets/config.bin', true)); } catch (e) { console.warn('config', e); }
+    if (cfg.gate) {
+      fetchBin(`assets/${cfg.gate}`)
+        .then((b) => decryptBytes(sk, b))
+        .then((b) => gateSetUrl(URL.createObjectURL(new Blob([b], { type: cfg.gateType || 'audio/mpeg' }))))
+        .catch((e) => console.warn('gate', e));
+    }
     if (cfg.music) {
       try {
         const mb = await decryptBytes(sk, await fetchProgress(`assets/${cfg.music}`, (v) => PR.set('music', v * 0.97)));
@@ -468,6 +533,7 @@ async function authScreen() {
       const go = (e) => {
         e.preventDefault();
         yv.removeEventListener('click', go);
+        gateStart();
         yv.classList.add('gone');
         setTimeout(() => yv.remove(), 1000);
         runGate();
@@ -625,6 +691,7 @@ function showTapForSound() {
 async function open() {
   if (S.opened) return;
   S.opened = true;
+  gateStop();
   if (S.audio) {
     try { S.audio.currentTime = S.cfg.musicStart || 0; } catch {}
     S.audio.muted = false;

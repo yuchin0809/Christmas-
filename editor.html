@@ -150,6 +150,14 @@
         <span class="muted" id="musicName">未設定</span>
       </div>
       <input type="file" id="fileMusic" accept="audio/*,.mp3,.m4a,.aac,.wav" hidden>
+      <label>YUVANTの音（全員共通）</label>
+      <div class="row">
+        <button class="btn ghost small" id="btnGate">🎬 動画か音声を選ぶ</button>
+        <span class="muted" id="gateName">未設定</span>
+        <button class="btn ghost small" id="btnGateDel" style="display:none">消す</button>
+      </div>
+      <input type="file" id="fileGate" accept="video/*,audio/*,.mp4,.mov,.m4a,.mp3,.wav" hidden>
+      <p class="muted" style="margin:6px 0 0">最初のYUVANTの画面から、封筒を開けるまでループで流れます。画面録画の動画を選ぶと、映像は捨てて音だけを取り出し、軽くして保存します。</p>
       <label for="inStart">曲の再生開始位置（秒）</label>
       <input type="number" id="inStart" min="0" step="1" value="0" inputmode="numeric">
       <p class="muted" style="margin:6px 0 0">曲はループ再生されます。イントロを飛ばしたいときは開始位置を変えてね。</p>
@@ -223,6 +231,6 @@
 <div id="pv"><button class="btn ghost small" id="btnPvClose">✕ 閉じる</button><iframe id="pvFrame" allow="autoplay"></iframe></div>
 
 <script src="js/vendor/qrcode.js"></script>
-<script type="module" src="js/editor.js?v=20261212c"></script>
+<script type="module" src="js/editor.js?v=20261223a"></script>
 </body>
 </html>
